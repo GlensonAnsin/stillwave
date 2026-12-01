@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = ["crates/stillwave-core", "crates/stillwave-cli"]
+
+[profile.test]
+opt-level = 3        # model + cross-correlation tests are far too slow unoptimised
+
+[profile.dev]
+opt-level = 1

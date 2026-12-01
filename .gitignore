@@ -1,0 +1,5 @@
+/target
+eval/data/
+eval/out/
+eval/.venv/
+__pycache__/
