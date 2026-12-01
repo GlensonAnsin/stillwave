@@ -1,4 +1,5 @@
 pub mod denoiser;
+pub mod drift;
 pub mod frame;
 pub mod mixer;
 pub mod normalize;
