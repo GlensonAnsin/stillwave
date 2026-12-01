@@ -234,31 +234,101 @@ fn process_loop(
     }
 }
 
-/// Supervisor: owns devices. This version only starts capture once and waits for Stop;
-/// Task 11 replaces the body with the reconnect loop.
+/// Supervisor: owns the devices. Reconnects a lost mic every second, follows the default
+/// device while `MicSelection::Default`, handles `set_mic`, and retries a lost sink.
 #[allow(clippy::too_many_arguments)]
 fn supervise(
     factory: Box<dyn DeviceFactory>,
     mut sink: Box<dyn Sink>,
     ctl: Arc<Control>,
-    _stats: Arc<Stats>,
-    _target_frames: usize,
+    stats: Arc<Stats>,
+    target_frames: usize,
     cmd_tx: Sender<Cmd>,
     cmd_rx: Receiver<Cmd>,
     ev: Sender<EngineEvent>,
     in_tx: Sender<HeapCons<f32>>,
-    _out_tx: Sender<HeapProd<f32>>,
+    out_tx: Sender<HeapProd<f32>>,
 ) {
-    let mut capture = open_capture(&*factory, &ctl, &in_tx, &cmd_tx);
-    if capture.is_none() {
-        let _ = ev.send(EngineEvent::MicLost);
-    }
-    while let Ok(cmd) = cmd_rx.recv() {
-        if matches!(cmd, Cmd::Stop) {
-            break;
+    let tick = Duration::from_secs(1);
+    let mut capture: Option<Box<dyn CaptureSource>> = None;
+    let mut sink_ok = true;
+    let mut announced_lost = false;
+    let mut last_default = factory.default_capture_name();
+
+    // (Re)opens the mic; emits MicRestored on success, MicLost once on failure.
+    let reopen = |capture: &mut Option<Box<dyn CaptureSource>>, announced_lost: &mut bool| {
+        if let Some(mut c) = capture.take() {
+            c.stop();
+        }
+        match open_capture(&*factory, &ctl, &in_tx, &cmd_tx) {
+            Some(c) => {
+                *capture = Some(c);
+                let name = match &*ctl.mic.lock().unwrap() {
+                    MicSelection::Named(n) => n.clone(),
+                    MicSelection::Default => factory.default_capture_name().unwrap_or_default(),
+                };
+                let _ = ev.send(EngineEvent::MicRestored(name));
+                *announced_lost = false;
+            }
+            None => {
+                if !*announced_lost {
+                    let _ = ev.send(EngineEvent::MicLost);
+                    *announced_lost = true;
+                }
+            }
+        }
+    };
+
+    // Initial open: a clean start does not announce "restored".
+    match open_capture(&*factory, &ctl, &in_tx, &cmd_tx) {
+        Some(c) => capture = Some(c),
+        None => {
+            let _ = ev.send(EngineEvent::MicLost);
+            announced_lost = true;
         }
     }
-    if let Some(c) = capture.as_mut() {
+
+    loop {
+        match cmd_rx.recv_timeout(tick) {
+            Ok(Cmd::Stop) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Ok(Cmd::CaptureLost) => {
+                if let Some(mut c) = capture.take() {
+                    c.stop();
+                }
+                if !announced_lost {
+                    let _ = ev.send(EngineEvent::MicLost);
+                    announced_lost = true;
+                }
+            }
+            Ok(Cmd::SetMic) => reopen(&mut capture, &mut announced_lost),
+            Ok(Cmd::SinkLost) => {
+                sink.stop();
+                sink_ok = false;
+                let _ = ev.send(EngineEvent::SinkLost);
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        // Periodic work (also runs after every command).
+        if capture.is_none() {
+            reopen(&mut capture, &mut announced_lost);
+        } else if *ctl.mic.lock().unwrap() == MicSelection::Default {
+            let now = factory.default_capture_name();
+            if now != last_default {
+                last_default = now;
+                reopen(&mut capture, &mut announced_lost);
+            }
+        }
+        if !sink_ok {
+            if let Ok(mut s) = factory.open_sink() {
+                if let Ok(p) = start_sink(&mut *s, &stats, target_frames, cmd_tx.clone()) {
+                    let _ = out_tx.send(p);
+                    sink = s;
+                    sink_ok = true;
+                }
+            }
+        }
+    }
+    if let Some(mut c) = capture {
         c.stop();
     }
     sink.stop();

@@ -70,3 +70,66 @@ fn missing_sink_is_reported_at_start() {
     let r = Engine::start(Box::new(f), Box::new(Passthrough), EngineConfig::default());
     assert!(matches!(r, Err(stillwave_core::device::DeviceError::NotFound(_))));
 }
+
+fn wait_for(rx: &std::sync::mpsc::Receiver<EngineEvent>, want: impl Fn(&EngineEvent) -> bool, secs: u64) -> bool {
+    let end = std::time::Instant::now() + Duration::from_secs(secs);
+    while std::time::Instant::now() < end {
+        if let Ok(e) = rx.recv_timeout(Duration::from_millis(100)) {
+            if want(&e) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn mic_unplug_is_reported_and_audio_resumes_after_replug() {
+    let f = FakeFactory::new(tone(1.0));
+    let (e, rx) = Engine::start(Box::new(f.clone()), Box::new(Passthrough), EngineConfig::default()).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    f.mic_available.store(false, SeqCst);
+    f.fail_capture.store(true, SeqCst);
+    assert!(wait_for(&rx, |ev| *ev == EngineEvent::MicLost, 3), "no MicLost");
+    f.mic_available.store(true, SeqCst);
+    assert!(wait_for(&rx, |ev| matches!(ev, EngineEvent::MicRestored(_)), 4), "no MicRestored");
+    std::thread::sleep(Duration::from_millis(800));
+    let rec = f.recorded.lock().unwrap().clone();
+    e.stop();
+    assert!(rms(&rec[rec.len() - 9_600..]) > 0.1, "audio did not resume");
+}
+
+#[test]
+fn default_device_change_is_followed() {
+    let f = FakeFactory::new(tone(1.0));
+    let (e, rx) = Engine::start(Box::new(f.clone()), Box::new(Passthrough), EngineConfig::default()).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let opens_before = f.capture_opens.load(SeqCst);
+    *f.default_name.lock().unwrap() = "Fake Mic B".into();
+    assert!(wait_for(&rx, |ev| *ev == EngineEvent::MicRestored("Fake Mic B".into()), 4));
+    assert!(f.capture_opens.load(SeqCst) > opens_before);
+    e.stop();
+}
+
+#[test]
+fn missing_mic_at_start_is_retried() {
+    let f = FakeFactory::new(tone(1.0));
+    f.mic_available.store(false, SeqCst);
+    let (e, rx) = Engine::start(Box::new(f.clone()), Box::new(Passthrough), EngineConfig::default()).unwrap();
+    assert!(wait_for(&rx, |ev| *ev == EngineEvent::MicLost, 2));
+    f.mic_available.store(true, SeqCst);
+    assert!(wait_for(&rx, |ev| matches!(ev, EngineEvent::MicRestored(_)), 4));
+    e.stop();
+}
+
+#[test]
+fn set_mic_reopens_capture() {
+    let f = FakeFactory::new(tone(1.0));
+    let (e, _rx) = Engine::start(Box::new(f.clone()), Box::new(Passthrough), EngineConfig::default()).unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    let before = f.capture_opens.load(SeqCst);
+    e.set_mic(stillwave_core::device::MicSelection::Named("Fake Mic B".into()));
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(f.capture_opens.load(SeqCst) > before);
+    e.stop();
+}
