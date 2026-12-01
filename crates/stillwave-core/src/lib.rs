@@ -1,3 +1,4 @@
+pub mod cpal_io;
 pub mod denoiser;
 pub mod device;
 pub mod drift;
