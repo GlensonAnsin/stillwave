@@ -50,7 +50,38 @@ pub(crate) enum Cmd {
     Stop,
 }
 
+/// Windows' default timer tick is ~15.6 ms, which makes `sleep(1 ms)` in the processing loop
+/// add up to ~15 ms of latency and jitter. Request 1 ms resolution while an engine is alive.
+struct TimerGuard;
+
+#[cfg(windows)]
+#[link(name = "winmm")]
+extern "system" {
+    fn timeBeginPeriod(period_ms: u32) -> u32;
+    fn timeEndPeriod(period_ms: u32) -> u32;
+}
+
+impl TimerGuard {
+    fn new() -> Self {
+        #[cfg(windows)]
+        unsafe {
+            timeBeginPeriod(1);
+        }
+        TimerGuard
+    }
+}
+
+impl Drop for TimerGuard {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        unsafe {
+            timeEndPeriod(1);
+        }
+    }
+}
+
 pub struct Engine {
+    _timer: TimerGuard,
     ctl: Arc<Control>,
     stats: Arc<Stats>,
     cmd_tx: Sender<Cmd>,
@@ -67,6 +98,7 @@ impl Engine {
         denoiser: Box<dyn Denoiser>,
         cfg: EngineConfig,
     ) -> Result<(Engine, Receiver<EngineEvent>), DeviceError> {
+        let timer = TimerGuard::new();
         let ctl = Arc::new(Control {
             enabled: AtomicBool::new(cfg.enabled),
             intensity: AtomicU32::new(cfg.intensity.to_bits()),
@@ -102,7 +134,7 @@ impl Engine {
                 })
                 .expect("spawn supervisor thread")
         };
-        Ok((Engine { ctl, stats, cmd_tx, proc: Some(proc), sup: Some(sup) }, ev_rx))
+        Ok((Engine { _timer: timer, ctl, stats, cmd_tx, proc: Some(proc), sup: Some(sup) }, ev_rx))
     }
 
     pub fn set_enabled(&self, on: bool) {
