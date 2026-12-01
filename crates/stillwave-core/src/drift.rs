@@ -66,7 +66,7 @@ impl DriftController {
 mod tests {
     use super::*;
     use crate::frame::FRAME;
-    use ringbuf::traits::{Consumer, Observer, Producer, Split};
+    use ringbuf::traits::{Observer, Producer, Split};
     use ringbuf::HeapRb;
 
     #[test]

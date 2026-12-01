@@ -57,3 +57,132 @@ impl Denoiser for DelayDenoiser {
         self.lat
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Fake devices (real-time paced: 10 ms per 480-sample chunk)
+// ---------------------------------------------------------------------------------------------
+use crate::device::*;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// Wraps a denoiser and sleeps `delay` per frame to simulate a model that cannot keep up.
+pub struct SlowDenoiser<D: Denoiser> {
+    pub inner: D,
+    pub delay: Duration,
+}
+impl<D: Denoiser> Denoiser for SlowDenoiser<D> {
+    fn process(&mut self, i: &[f32], o: &mut [f32]) -> Result<(), DenoiseError> {
+        std::thread::sleep(self.delay);
+        self.inner.process(i, o)
+    }
+    fn latency_samples(&self) -> usize {
+        self.inner.latency_samples()
+    }
+}
+
+#[derive(Clone)]
+pub struct FakeFactory {
+    pub signal: Arc<Vec<f32>>,          // looped by every capture opened
+    pub mic_available: Arc<AtomicBool>, // false => open_capture fails NotFound
+    pub sink_present: Arc<AtomicBool>,  // false => open_sink fails NotFound
+    pub fail_capture: Arc<AtomicBool>,  // set true to make the running capture report Lost
+    pub stall_capture: Arc<AtomicBool>, // true => capture stops delivering (forces underruns)
+    pub recorded: Arc<Mutex<Vec<f32>>>, // everything the sink was asked to play
+    pub default_name: Arc<Mutex<String>>,
+    pub capture_opens: Arc<AtomicUsize>,
+}
+
+impl FakeFactory {
+    pub fn new(signal: Vec<f32>) -> Self {
+        Self {
+            signal: Arc::new(signal),
+            mic_available: Arc::new(AtomicBool::new(true)),
+            sink_present: Arc::new(AtomicBool::new(true)),
+            fail_capture: Arc::new(AtomicBool::new(false)),
+            stall_capture: Arc::new(AtomicBool::new(false)),
+            recorded: Arc::new(Mutex::new(Vec::new())),
+            default_name: Arc::new(Mutex::new("Fake Mic A".into())),
+            capture_opens: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+}
+
+struct FakeCapture {
+    f: FakeFactory,
+    stop: Arc<AtomicBool>,
+    h: Option<std::thread::JoinHandle<()>>,
+}
+impl CaptureSource for FakeCapture {
+    fn start(&mut self, mut push: PushFn, mut on_error: ErrorFn) -> Result<(), DeviceError> {
+        let (f, stop) = (self.f.clone(), self.stop.clone());
+        self.h = Some(std::thread::spawn(move || {
+            let mut pos = 0usize;
+            while !stop.load(SeqCst) {
+                if f.fail_capture.swap(false, SeqCst) {
+                    on_error(DeviceError::Lost);
+                    return;
+                }
+                if !f.stall_capture.load(SeqCst) {
+                    let n = crate::frame::FRAME;
+                    let chunk: Vec<f32> = (0..n).map(|i| f.signal[(pos + i) % f.signal.len()]).collect();
+                    pos = (pos + n) % f.signal.len();
+                    push(&chunk);
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }));
+        Ok(())
+    }
+    fn stop(&mut self) {
+        self.stop.store(true, SeqCst);
+        if let Some(h) = self.h.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+struct FakeSink {
+    f: FakeFactory,
+    stop: Arc<AtomicBool>,
+    h: Option<std::thread::JoinHandle<()>>,
+}
+impl Sink for FakeSink {
+    fn start(&mut self, mut pull: PullFn, _on_error: ErrorFn) -> Result<(), DeviceError> {
+        let (f, stop) = (self.f.clone(), self.stop.clone());
+        self.h = Some(std::thread::spawn(move || {
+            let mut buf = vec![0.0f32; crate::frame::FRAME];
+            while !stop.load(SeqCst) {
+                pull(&mut buf);
+                f.recorded.lock().unwrap().extend_from_slice(&buf);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }));
+        Ok(())
+    }
+    fn stop(&mut self) {
+        self.stop.store(true, SeqCst);
+        if let Some(h) = self.h.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl DeviceFactory for FakeFactory {
+    fn open_capture(&self, _sel: &MicSelection) -> Result<Box<dyn CaptureSource>, DeviceError> {
+        if !self.mic_available.load(SeqCst) {
+            return Err(DeviceError::NotFound("fake mic".into()));
+        }
+        self.capture_opens.fetch_add(1, SeqCst);
+        Ok(Box::new(FakeCapture { f: self.clone(), stop: Arc::new(AtomicBool::new(false)), h: None }))
+    }
+    fn open_sink(&self) -> Result<Box<dyn Sink>, DeviceError> {
+        if !self.sink_present.load(SeqCst) {
+            return Err(DeviceError::NotFound("CABLE Input".into()));
+        }
+        Ok(Box::new(FakeSink { f: self.clone(), stop: Arc::new(AtomicBool::new(false)), h: None }))
+    }
+    fn default_capture_name(&self) -> Option<String> {
+        Some(self.default_name.lock().unwrap().clone())
+    }
+}

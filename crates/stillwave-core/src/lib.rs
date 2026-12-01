@@ -1,8 +1,11 @@
 pub mod denoiser;
+pub mod device;
 pub mod drift;
 pub mod frame;
+pub mod guard;
 pub mod mixer;
 pub mod normalize;
 pub mod offline;
 pub mod testutil;
+pub mod stats;
 pub mod wav;
