@@ -1,0 +1,9 @@
+numpy
+scipy
+soundfile
+pesq
+pystoi
+speechmos
+pytest
+librosa
+onnxruntime
