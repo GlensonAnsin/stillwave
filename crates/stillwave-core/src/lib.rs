@@ -1,6 +1,7 @@
 pub mod denoiser;
 pub mod device;
 pub mod drift;
+pub mod engine;
 pub mod frame;
 pub mod guard;
 pub mod mixer;
