@@ -19,4 +19,5 @@ that clip; replace it with a 3-5 s recording of your own voice (mono, 48 kHz, en
 
 ## Measurements
 
-(RTF and CPU model recorded in Task 5.)
+- 2026-12-01, AMD Ryzen 7 1700 (release build): `stillwave denoise` on 4.8 s speech = 0.19 s, **RTF 0.041** (about 4% of one core-equivalent real time; large headroom).
+- DeepFilterNet 3 measured algorithmic latency: **1440 samples = 30 ms** (spec assumed ~40 ms).
