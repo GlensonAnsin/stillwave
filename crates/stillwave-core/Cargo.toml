@@ -7,3 +7,5 @@ edition = "2021"
 thiserror = "1"
 rubato = "0.15"
 hound = "3.5"
+ndarray = "0.15"
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = ["tract", "default-model"] }

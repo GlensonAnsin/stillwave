@@ -1,5 +1,6 @@
 use thiserror::Error;
 
+pub mod deepfilter;
 pub mod passthrough;
 
 #[derive(Debug, Error)]
