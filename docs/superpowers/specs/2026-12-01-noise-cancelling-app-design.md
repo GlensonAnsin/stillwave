@@ -1,7 +1,7 @@
-# Real-time Noise-Cancelling App (Windows) — Design
+# Stillwave: Real-time Noise-Cancelling App (Windows) — Design
 
 Status: approved design, pending written-spec review.
-Project name: the working title `tentative-name` is kept until the user picks a final name; the rename is a separate step.
+Project name: **Stillwave** (chosen over Hush, Quillo, ClearMic). Trademark and domain availability not yet checked.
 
 ## Goal
 A Krisp-style app that removes background noise from the user's microphone in real time and exposes the cleaned voice as a microphone for Zoom, Meet, Discord and similar apps.
