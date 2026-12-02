@@ -7,6 +7,9 @@ if ($LASTEXITCODE) { exit 1 }
 cargo build --release -p stillwave-cli
 if ($LASTEXITCODE) { exit 1 }
 
+node --test crates/stillwave-app/ui/format.test.js
+if ($LASTEXITCODE) { exit 1 }
+
 $env:PYTHONPATH = "eval"
 eval/.venv/Scripts/python -m pytest eval/tests -q
 if ($LASTEXITCODE) { exit 1 }

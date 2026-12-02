@@ -42,3 +42,24 @@ builds before choosing a shipping default. Real WASAPI shared-mode buffers add o
 A one-frame output cushion is not viable (40 ms but 300+ underruns / 10 s): the sink pulls fixed
 480-sample chunks at an arbitrary phase.
 Build the low-latency CLI: `cargo build --release -p stillwave-cli --no-default-features --features model-ll`.
+
+## Phase 3: tray app
+
+Prerequisite: VB-Cable installed; `cargo tauri build` installer or `cargo run -p stillwave-app`.
+
+- [ ] Fresh install: app starts in tray, window opens once, power on, speaking moves "In" and "Clean" meters
+- [ ] Zoom/Meet/Discord with mic set to CABLE Output: others hear the cleaned voice
+- [ ] Close window: tray icon stays, call audio continues; tray "Open Stillwave" restores it
+- [ ] Tray toggle and window toggle stay in sync (within 3 s)
+- [ ] Tray mic submenu switches the mic; unplug/replug refreshes the list
+- [ ] Intensity slider audibly changes the result at 0 / 50 / 100 %; value persists across restart
+- [ ] VB-Cable missing (disable "CABLE Input"): red banner with install hint, "Check again" recovers without restarting
+- [ ] Start with Windows: reboot, app starts hidden in tray, engine running
+- [ ] Second launch focuses the existing window (no second instance, no second engine)
+- [ ] Quit from tray ends the process (Task Manager) and releases the mic
+- [ ] Corrupt `%APPDATA%\dev.stillwave.app\settings.json` (type junk): app still starts with defaults
+- [ ] Uninstall removes app and autostart entry; settings file left behind is acceptable
+- [ ] 1-hour soak with the window hidden: no memory growth, underruns ~0
+
+Checked so far (automated session, no VB-Cable): app launches, tray process stays up, window renders
+(dark mode, 420x680), missing-cable banner and "Check again" button appear.

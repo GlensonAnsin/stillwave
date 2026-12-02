@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stillwave</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Stillwave</h1>
+    <label class="switch" title="Noise cancelling on/off (off = passthrough)">
+      <input id="power" type="checkbox"><span></span>
+    </label>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section>
+    <label for="mic">Microphone</label>
+    <select id="mic"></select>
+    <p class="hint">In Zoom, Meet or Discord set the microphone to <b>CABLE Output</b>.</p>
+  </section>
+
+  <section>
+    <label for="intensity">Intensity <output id="intensityOut"></output></label>
+    <input id="intensity" type="range" min="0" max="100" step="1">
+  </section>
+
+  <section>
+    <div class="meter"><span>In</span><div><i id="meterIn"></i></div></div>
+    <div class="meter"><span>Clean</span><div><i id="meterOut"></i></div></div>
+  </section>
+
+  <section class="stats">
+    <div><b id="sLat">-</b><small>latency</small></div>
+    <div><b id="sCpu">-</b><small>CPU</small></div>
+    <div><b id="sUnd">-</b><small>underruns</small></div>
+  </section>
+
+  <button id="retry" hidden>Check again</button>
+  <button id="gear" class="link">Settings</button>
+
+  <aside id="drawer" hidden>
+    <h2>Settings</h2>
+    <label class="row"><input id="autostart" type="checkbox"> Start with Windows</label>
+    <label class="row">Model <select disabled><option>DeepFilterNet 3</option></select></label>
+    <details>
+      <summary>Advanced</summary>
+      <label class="row">Buffer size
+        <select id="buffer">
+          <option value="1">10 ms (may crackle)</option>
+          <option value="2">20 ms (default)</option>
+          <option value="3">30 ms</option>
+          <option value="4">40 ms</option>
+        </select>
+      </label>
+      <p class="hint">Takes effect after restarting Stillwave.</p>
+    </details>
+    <button id="close" class="link">Close</button>
+  </aside>
+
+  <script src="format.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

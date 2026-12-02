@@ -1,0 +1,33 @@
+:root{--bg:#f6f8fa;--fg:#14202b;--mut:#5b6b7a;--card:#fff;--acc:#0e8f8a;--err:#b3261e;--warn:#8a5a00;--bar:#dde4ea}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--fg:#e6edf3;--mut:#8fa1b1;--card:#18222b;--acc:#2bc4bd;--err:#ff8a80;--warn:#f0c36a;--bar:#2a3743}}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:20px;margin:0}
+h2{font-size:16px;margin:0 0 8px}
+section{background:var(--card);border-radius:10px;padding:12px;margin-bottom:12px}
+label{display:block;font-weight:600;margin-bottom:6px}
+select,button{width:100%;padding:8px;border-radius:8px;border:1px solid var(--bar);background:var(--card);color:var(--fg);font:inherit}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.hint{color:var(--mut);margin:8px 0 0;font-size:12px}
+.banner{padding:10px 12px;border-radius:10px;margin-bottom:12px;border:1px solid}
+.banner.error{color:var(--err);border-color:var(--err)}
+.banner.warn{color:var(--warn);border-color:var(--warn)}
+.meter{display:flex;align-items:center;gap:8px;margin:6px 0}
+.meter span{width:40px;color:var(--mut)}
+.meter div{flex:1;height:10px;background:var(--bar);border-radius:5px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--acc);transition:width .08s linear}
+.stats{display:flex;justify-content:space-around;text-align:center}
+.stats b{display:block;font-size:18px}
+.stats small{color:var(--mut)}
+.switch{margin:0}
+.switch input{display:none}
+.switch span{display:block;width:46px;height:26px;border-radius:13px;background:var(--bar);position:relative;cursor:pointer;transition:background .15s}
+.switch span::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.switch input:checked+span{background:var(--acc)}
+.switch input:checked+span::after{left:23px}
+.link{border:none;background:none;color:var(--acc);width:auto;padding:4px 0;cursor:pointer}
+#drawer{position:fixed;inset:0;background:var(--bg);padding:16px;overflow:auto}
+#drawer[hidden]{display:none}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:400}
+.row select{width:auto}

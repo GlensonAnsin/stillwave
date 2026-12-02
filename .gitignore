@@ -4,3 +4,4 @@ eval/out/
 eval/.venv/
 __pycache__/
 crates/stillwave-core/tests/fixtures/speech_48k.wav
+crates/stillwave-app/gen/

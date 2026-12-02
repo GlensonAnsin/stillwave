@@ -1,0 +1,18 @@
+[package]
+name = "stillwave-app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+stillwave-core = { path = "../stillwave-core", default-features = false }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+default = ["model-standard"]
+model-standard = ["stillwave-core/model-standard"]
+model-ll = ["stillwave-core/model-ll"]

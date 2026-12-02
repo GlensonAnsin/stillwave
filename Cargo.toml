@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/stillwave-core", "crates/stillwave-cli"]
+members = ["crates/stillwave-core", "crates/stillwave-cli", "crates/stillwave-app"]
 
 [profile.test]
 opt-level = 3        # model + cross-correlation tests are far too slow unoptimised
