@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use stillwave_core::cpal_io::{list_inputs, list_outputs, CpalFactory};
 use stillwave_core::denoiser::{deepfilter::DeepFilter, Denoiser};
@@ -135,12 +135,37 @@ fn on_menu(app: &AppHandle, id: &str) {
     refresh_tray(app);
 }
 
+#[derive(Default)]
+struct DeviceSnapshot {
+    mics: Vec<String>,
+    cable: bool,
+}
+
+/// Enumerating WASAPI devices takes hundreds of ms (about 850 ms with a USB headset attached), so
+/// it must never run on the UI path or under the service lock.
+fn scan_devices() -> DeviceSnapshot {
+    DeviceSnapshot {
+        mics: list_inputs(),
+        cable: list_outputs().iter().any(|n| n.to_lowercase().contains("cable input")),
+    }
+}
+
 fn make_service_deps() -> ServiceDeps {
+    let cache = Arc::new(Mutex::new(scan_devices()));
+    {
+        let cache = cache.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(3));
+            let snap = scan_devices();
+            *cache.lock().unwrap_or_else(|e| e.into_inner()) = snap;
+        });
+    }
+    let (mics, cable) = (cache.clone(), cache);
     ServiceDeps {
         factory: Box::new(|| Box::new(CpalFactory::new())),
         denoiser: Box::new(|| DeepFilter::new().map(|d| Box::new(d) as Box<dyn Denoiser>)),
-        list_mics: Box::new(list_inputs),
-        cable_present: Box::new(|| list_outputs().iter().any(|n| n.to_lowercase().contains("cable input"))),
+        list_mics: Box::new(move || mics.lock().unwrap_or_else(|e| e.into_inner()).mics.clone()),
+        cable_present: Box::new(move || cable.lock().unwrap_or_else(|e| e.into_inner()).cable),
     }
 }
 
