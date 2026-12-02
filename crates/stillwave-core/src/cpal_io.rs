@@ -11,10 +11,30 @@ pub fn pick_by_name(names: &[String], wanted: &str) -> Option<usize> {
     names.iter().position(|n| n.to_lowercase().contains(&w))
 }
 
+/// The VB-Cable capture endpoint carries our own output; capturing it would feed back.
+pub fn is_virtual_cable(name: &str) -> bool {
+    name.to_lowercase().contains("vb-audio virtual cable")
+}
+
+/// Index of the input to open, never a virtual cable. `Default` follows the Windows default
+/// unless that is a cable (the VB-Cable driver can make itself the default), then the first real input.
+pub fn choose_input(names: &[String], default_name: Option<&str>, sel: &MicSelection) -> Option<usize> {
+    let usable = |n: &String| !is_virtual_cable(n);
+    match sel {
+        MicSelection::Default => default_name
+            .and_then(|d| names.iter().position(|n| n == d && usable(n)))
+            .or_else(|| names.iter().position(usable)),
+        MicSelection::Named(w) => {
+            let w = w.to_lowercase();
+            names.iter().position(|n| usable(n) && n.to_lowercase().contains(&w))
+        }
+    }
+}
+
 pub fn list_inputs() -> Vec<String> {
     cpal::default_host()
         .input_devices()
-        .map(|it| it.filter_map(|d| d.name().ok()).collect())
+        .map(|it| it.filter_map(|d| d.name().ok()).filter(|n| !is_virtual_cable(n)).collect())
         .unwrap_or_default()
 }
 
@@ -79,16 +99,15 @@ impl Default for CpalFactory {
 
 fn find_input(sel: &MicSelection) -> Result<Device, DeviceError> {
     let host = cpal::default_host();
-    match sel {
-        MicSelection::Default => host
-            .default_input_device()
-            .ok_or_else(|| DeviceError::NotFound("default microphone".into())),
-        MicSelection::Named(n) => {
-            let devs: Vec<Device> = host.input_devices().map_err(|e| DeviceError::Backend(e.to_string()))?.collect();
-            let names: Vec<String> = devs.iter().map(|d| d.name().unwrap_or_default()).collect();
-            pick_by_name(&names, n).map(|i| devs[i].clone()).ok_or_else(|| DeviceError::NotFound(n.clone()))
-        }
-    }
+    let devs: Vec<Device> = host.input_devices().map_err(|e| DeviceError::Backend(e.to_string()))?.collect();
+    let names: Vec<String> = devs.iter().map(|d| d.name().unwrap_or_default()).collect();
+    let default_name = host.default_input_device().and_then(|d| d.name().ok());
+    choose_input(&names, default_name.as_deref(), sel).map(|i| devs[i].clone()).ok_or_else(|| {
+        DeviceError::NotFound(match sel {
+            MicSelection::Default => "default microphone".into(),
+            MicSelection::Named(n) => n.clone(),
+        })
+    })
 }
 
 fn find_sink() -> Result<Device, DeviceError> {
@@ -215,13 +234,47 @@ impl DeviceFactory for CpalFactory {
         Ok(Box::new(CpalSink { device: find_sink()?, th: None }))
     }
     fn default_capture_name(&self) -> Option<String> {
-        cpal::default_host().default_input_device().and_then(|d| d.name().ok())
+        let host = cpal::default_host();
+        let name = host.default_input_device().and_then(|d| d.name().ok())?;
+        if !is_virtual_cable(&name) {
+            return Some(name);
+        }
+        // Default is our own cable: report the real input we would actually open instead.
+        let names = list_inputs();
+        choose_input(&names, None, &MicSelection::Default).map(|i| names[i].clone())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn virtual_cable_is_recognised() {
+        assert!(is_virtual_cable("CABLE Output (VB-Audio Virtual Cable)"));
+        assert!(is_virtual_cable("CABLE In 16ch (VB-Audio Virtual Cable)"));
+        assert!(!is_virtual_cable("Microphone (C-Media USB Headphone Set  )"));
+    }
+
+    #[test]
+    fn default_input_skips_the_cable() {
+        let n = names(&["CABLE Output (VB-Audio Virtual Cable)", "Headset Microphone (Jabra)", "Microphone (C-Media)"]);
+        assert_eq!(choose_input(&n, Some("CABLE Output (VB-Audio Virtual Cable)"), &MicSelection::Default), Some(1));
+        assert_eq!(choose_input(&n, Some("Microphone (C-Media)"), &MicSelection::Default), Some(2));
+        assert_eq!(choose_input(&n, None, &MicSelection::Default), Some(1));
+    }
+
+    #[test]
+    fn named_input_never_matches_the_cable() {
+        let n = names(&["CABLE Output (VB-Audio Virtual Cable)", "Microphone (C-Media)"]);
+        assert_eq!(choose_input(&n, None, &MicSelection::Named("cable".into())), None);
+        assert_eq!(choose_input(&n, None, &MicSelection::Named("c-media".into())), Some(1));
+        assert_eq!(choose_input(&names(&["CABLE Output (VB-Audio Virtual Cable)"]), None, &MicSelection::Default), None);
+    }
 
     #[test]
     fn pick_by_name_is_case_insensitive_substring() {

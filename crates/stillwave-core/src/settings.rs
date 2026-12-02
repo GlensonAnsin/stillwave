@@ -23,6 +23,10 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         self.intensity = if self.intensity.is_nan() { 1.0 } else { self.intensity.clamp(0.0, 1.0) };
         self.out_target_frames = self.out_target_frames.clamp(1, 6);
+        // A saved virtual-cable mic would capture our own output; fall back to the default.
+        if self.mic.as_deref().is_some_and(crate::cpal_io::is_virtual_cable) {
+            self.mic = None;
+        }
         self
     }
 
@@ -94,6 +98,14 @@ mod tests {
         assert_eq!((s.intensity, s.out_target_frames), (1.0, 6));
         let s = Settings { intensity: f32::NAN, out_target_frames: 0, ..Default::default() }.sanitized();
         assert_eq!((s.intensity, s.out_target_frames), (1.0, 1));
+    }
+
+    #[test]
+    fn saved_virtual_cable_mic_is_reset() {
+        let s = Settings { mic: Some("CABLE Output (VB-Audio Virtual Cable)".into()), ..Default::default() }.sanitized();
+        assert_eq!(s.mic, None);
+        let s = Settings { mic: Some("Headset Microphone".into()), ..Default::default() }.sanitized();
+        assert_eq!(s.mic.as_deref(), Some("Headset Microphone"));
     }
 
     #[test]
