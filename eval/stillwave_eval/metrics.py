@@ -5,7 +5,8 @@ from pystoi import stoi
 from speechmos import dnsmos
 
 def to16k(x):
-    return resample_poly(np.asarray(x, dtype=np.float64), 1, 3).astype(np.float32)
+    y = resample_poly(np.asarray(x, dtype=np.float64), 1, 3)
+    return np.clip(y, -1.0, 1.0).astype(np.float32)  # filter overshoot can exceed full scale; DNSMOS rejects that
 
 def align(ref, test, max_lag=4800):
     """Shift `test` earlier by the lag that maximises cross-correlation with `ref`
