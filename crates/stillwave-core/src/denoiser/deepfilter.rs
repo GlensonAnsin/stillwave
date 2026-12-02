@@ -12,6 +12,34 @@ pub const LATENCY_SAMPLES: usize = 1440;
 #[cfg(feature = "model-ll")]
 pub const LATENCY_SAMPLES: usize = 480;
 
+/// Runtime knobs of the model. `Default` is `TUNED`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DeepFilterParams {
+    /// Maximum noise reduction in dB; 100 or more = unlimited.
+    pub atten_lim_db: f32,
+    /// Local SNR below this is treated as "no speech": the frame is muted.
+    pub min_db_thresh: f32,
+    /// Local SNR above this is treated as clean speech: no processing.
+    pub max_db_erb_thresh: f32,
+    /// Local SNR above this skips the second (deep filtering) stage.
+    pub max_db_df_thresh: f32,
+}
+
+/// Chosen by the parameter sweep in `docs/phase4-tuning.md` (130 mixes, 13 noise classes):
+/// DNSMOS 2.61 -> 2.95, PESQ 1.74 -> 2.46, STOI 0.886 -> 0.908 versus `UPSTREAM`.
+pub const TUNED: DeepFilterParams =
+    DeepFilterParams { atten_lim_db: 40.0, min_db_thresh: -20.0, max_db_erb_thresh: 30.0, max_db_df_thresh: 30.0 };
+
+/// DeepFilterNet's own defaults, kept for comparison.
+pub const UPSTREAM: DeepFilterParams =
+    DeepFilterParams { atten_lim_db: 100.0, min_db_thresh: -10.0, max_db_erb_thresh: 30.0, max_db_df_thresh: 20.0 };
+
+impl Default for DeepFilterParams {
+    fn default() -> Self {
+        TUNED
+    }
+}
+
 pub struct DeepFilter {
     model: DfTract,
 }
@@ -25,7 +53,13 @@ unsafe impl Send for DeepFilter {}
 
 impl DeepFilter {
     pub fn new() -> Result<Self, DenoiseError> {
-        let rp = RuntimeParams::default_with_ch(1);
+        Self::with_params(DeepFilterParams::default())
+    }
+
+    pub fn with_params(p: DeepFilterParams) -> Result<Self, DenoiseError> {
+        let rp = RuntimeParams::default_with_ch(1)
+            .with_atten_lim(p.atten_lim_db)
+            .with_thresholds(p.min_db_thresh, p.max_db_erb_thresh, p.max_db_df_thresh);
         let model = DfTract::new(DfParams::default(), &rp)
             .map_err(|e| DenoiseError::Model(format!("{e:#}")))?;
         if model.hop_size != FRAME {

@@ -48,9 +48,13 @@ impl Settings {
     }
 }
 
-/// One slider drives both wet/dry mix and post-filter strength.
+/// Post-filter strength for a slider position. The spec ties the slider to both wet/dry mix and
+/// post-filter, but the Phase 4 sweep found the post-filter lowers PESQ (2.46 -> 2.39 at 0.02) and
+/// adds nothing to DNSMOS/STOI, so the ceiling is 0. Raise it if a future model benefits.
+pub const POST_FILTER_MAX: f32 = 0.0;
+
 pub fn post_filter_for(intensity: f32) -> f32 {
-    0.05 * intensity.clamp(0.0, 1.0)
+    POST_FILTER_MAX * intensity.clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -111,7 +115,7 @@ mod tests {
     #[test]
     fn post_filter_follows_intensity() {
         assert_eq!(post_filter_for(0.0), 0.0);
-        assert!((post_filter_for(1.0) - 0.05).abs() < 1e-6);
-        assert!((post_filter_for(5.0) - 0.05).abs() < 1e-6);
+        assert!((post_filter_for(1.0) - POST_FILTER_MAX).abs() < 1e-6);
+        assert!((post_filter_for(5.0) - POST_FILTER_MAX).abs() < 1e-6);
     }
 }

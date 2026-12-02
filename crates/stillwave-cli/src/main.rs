@@ -2,7 +2,8 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 use std::time::Instant;
-use stillwave_core::denoiser::{deepfilter::DeepFilter, passthrough::Passthrough, Denoiser};
+use stillwave_core::denoiser::deepfilter::{DeepFilter, DeepFilterParams, TUNED};
+use stillwave_core::denoiser::{passthrough::Passthrough, Denoiser};
 use stillwave_core::frame::SAMPLE_RATE;
 use stillwave_core::{offline::denoise_buffer, wav};
 
@@ -19,6 +20,34 @@ enum Model {
     Passthrough,
 }
 
+/// Model tuning knobs (DeepFilterNet runtime parameters).
+#[derive(clap::Args, Clone)]
+struct Tuning {
+    /// Maximum noise reduction in dB (100 = unlimited)
+    #[arg(long, default_value_t = TUNED.atten_lim_db)]
+    atten_lim: f32,
+    /// Local SNR (dB) below which a frame is muted
+    #[arg(long, default_value_t = TUNED.min_db_thresh, allow_negative_numbers = true)]
+    min_db_thresh: f32,
+    /// Local SNR (dB) above which a frame is left untouched
+    #[arg(long, default_value_t = TUNED.max_db_erb_thresh)]
+    max_db_erb_thresh: f32,
+    /// Local SNR (dB) above which the deep-filtering stage is skipped
+    #[arg(long, default_value_t = TUNED.max_db_df_thresh)]
+    max_db_df_thresh: f32,
+}
+
+impl Tuning {
+    fn params(&self) -> DeepFilterParams {
+        DeepFilterParams {
+            atten_lim_db: self.atten_lim,
+            min_db_thresh: self.min_db_thresh,
+            max_db_erb_thresh: self.max_db_erb_thresh,
+            max_db_df_thresh: self.max_db_df_thresh,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Cmd {
     /// Denoise a WAV file offline.
@@ -32,6 +61,8 @@ enum Cmd {
         post_filter: f32,
         #[arg(long, value_enum, default_value = "deepfilter")]
         model: Model,
+        #[command(flatten)]
+        tuning: Tuning,
     },
     /// List audio devices and check for the virtual cable.
     Devices,
@@ -45,12 +76,14 @@ enum Cmd {
         post_filter: f32,
         #[arg(long, value_enum, default_value = "deepfilter")]
         model: Model,
+        #[command(flatten)]
+        tuning: Tuning,
     },
 }
 
-fn make_denoiser(m: &Model, post_filter: f32) -> Result<Box<dyn Denoiser>> {
+fn make_denoiser(m: &Model, post_filter: f32, tuning: &Tuning) -> Result<Box<dyn Denoiser>> {
     let mut d: Box<dyn Denoiser> = match m {
-        Model::Deepfilter => Box::new(DeepFilter::new().context("loading DeepFilterNet")?),
+        Model::Deepfilter => Box::new(DeepFilter::with_params(tuning.params()).context("loading DeepFilterNet")?),
         Model::Passthrough => Box::new(Passthrough),
     };
     d.set_post_filter(post_filter);
@@ -59,9 +92,9 @@ fn make_denoiser(m: &Model, post_filter: f32) -> Result<Box<dyn Denoiser>> {
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
-        Cmd::Denoise { input, output, intensity, post_filter, model } => {
+        Cmd::Denoise { input, output, intensity, post_filter, model, tuning } => {
             let x = wav::read_mono_48k(&input).with_context(|| format!("reading {}", input.display()))?;
-            let mut d = make_denoiser(&model, post_filter)?;
+            let mut d = make_denoiser(&model, post_filter, &tuning)?;
             let t = Instant::now();
             let y = denoise_buffer(d.as_mut(), &x, intensity)?;
             let took = t.elapsed().as_secs_f32();
@@ -85,7 +118,7 @@ fn main() -> Result<()> {
                 println!("\nVB-Cable NOT found. Install it from https://vb-audio.com/Cable/ and reboot.");
             }
         }
-        Cmd::Run { mic, intensity, post_filter, model } => {
+        Cmd::Run { mic, intensity, post_filter, model, tuning } => {
             use std::sync::atomic::{AtomicBool, Ordering};
             use std::sync::Arc;
             use stillwave_core::cpal_io::CpalFactory;
@@ -104,7 +137,7 @@ fn main() -> Result<()> {
                 ..Default::default()
             };
             let (engine, events) =
-                Engine::start(Box::new(CpalFactory::new()), make_denoiser(&model, post_filter)?, cfg)
+                Engine::start(Box::new(CpalFactory::new()), make_denoiser(&model, post_filter, &tuning)?, cfg)
                     .context("starting engine (is VB-Cable installed? run `stillwave devices`)")?;
             while !quit.load(Ordering::SeqCst) {
                 std::thread::sleep(std::time::Duration::from_secs(1));

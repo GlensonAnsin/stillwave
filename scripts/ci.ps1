@@ -15,7 +15,7 @@ eval/.venv/Scripts/python -m pytest eval/tests -q
 if ($LASTEXITCODE) { exit 1 }
 
 if ((Test-Path eval/data/set/manifest.csv) -and (Test-Path eval/baseline.json)) {
-    eval/.venv/Scripts/python eval/run_eval.py --exe target/release/stillwave.exe
+    eval/.venv/Scripts/python eval/run_eval.py --jobs 4 --exe target/release/stillwave.exe
     if ($LASTEXITCODE) { exit 1 }
     eval/.venv/Scripts/python eval/check_regression.py eval/baseline.json eval/out/results.json
     if ($LASTEXITCODE) { exit 1 }
