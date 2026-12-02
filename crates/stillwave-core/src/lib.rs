@@ -8,6 +8,8 @@ pub mod guard;
 pub mod mixer;
 pub mod normalize;
 pub mod offline;
+pub mod service;
+pub mod settings;
 pub mod testutil;
 pub mod stats;
 pub mod wav;

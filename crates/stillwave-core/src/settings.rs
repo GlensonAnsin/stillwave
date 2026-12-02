@@ -1,0 +1,105 @@
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    pub enabled: bool,
+    /// `None` = follow the Windows default microphone.
+    pub mic: Option<String>,
+    pub intensity: f32,
+    pub start_with_windows: bool,
+    /// Output buffer in 10 ms frames ("advanced"); applied at next start.
+    pub out_target_frames: usize,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { enabled: true, mic: None, intensity: 1.0, start_with_windows: false, out_target_frames: 2 }
+    }
+}
+
+impl Settings {
+    pub fn sanitized(mut self) -> Self {
+        self.intensity = if self.intensity.is_nan() { 1.0 } else { self.intensity.clamp(0.0, 1.0) };
+        self.out_target_frames = self.out_target_frames.clamp(1, 6);
+        self
+    }
+
+    pub fn load(path: &Path) -> Self {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Settings>(&t).ok())
+            .unwrap_or_default()
+            .sanitized()
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
+        std::fs::rename(&tmp, path)
+    }
+}
+
+/// One slider drives both wet/dry mix and post-filter strength.
+pub fn post_filter_for(intensity: f32) -> f32 {
+    0.05 * intensity.clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("stillwave-{}-{name}", std::process::id()))
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        assert_eq!(Settings::load(&tmp("missing.json")), Settings::default());
+    }
+
+    #[test]
+    fn corrupt_file_gives_defaults() {
+        let p = tmp("corrupt.json");
+        std::fs::write(&p, "{ not json").unwrap();
+        assert_eq!(Settings::load(&p), Settings::default());
+    }
+
+    #[test]
+    fn roundtrip_and_creates_parent_dir() {
+        let p = tmp("dir").join("nested").join("s.json");
+        let s = Settings { enabled: false, mic: Some("USB Mic".into()), intensity: 0.4, start_with_windows: true, out_target_frames: 3 };
+        s.save(&p).unwrap();
+        assert_eq!(Settings::load(&p), s);
+        std::fs::remove_dir_all(tmp("dir")).ok();
+    }
+
+    #[test]
+    fn partial_file_fills_defaults() {
+        let p = tmp("partial.json");
+        std::fs::write(&p, r#"{"intensity":0.25}"#).unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.intensity, 0.25);
+        assert!(s.enabled);
+        assert_eq!(s.out_target_frames, 2);
+    }
+
+    #[test]
+    fn out_of_range_values_are_sanitized() {
+        let s = Settings { intensity: 7.0, out_target_frames: 99, ..Default::default() }.sanitized();
+        assert_eq!((s.intensity, s.out_target_frames), (1.0, 6));
+        let s = Settings { intensity: f32::NAN, out_target_frames: 0, ..Default::default() }.sanitized();
+        assert_eq!((s.intensity, s.out_target_frames), (1.0, 1));
+    }
+
+    #[test]
+    fn post_filter_follows_intensity() {
+        assert_eq!(post_filter_for(0.0), 0.0);
+        assert!((post_filter_for(1.0) - 0.05).abs() < 1e-6);
+        assert!((post_filter_for(5.0) - 0.05).abs() < 1e-6);
+    }
+}
