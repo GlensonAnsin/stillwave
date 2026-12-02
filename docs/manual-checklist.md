@@ -34,14 +34,15 @@ Target is under 50 ms. Build-time feature selects the model (core and CLI):
 
 | Build | Model delay | End-to-end, fake devices | Toy-set DNSMOS / PESQ / STOI (4 clips) |
 |---|---|---|---|
-| default (`model-standard`) | 30 ms | 50.0 ms (misses `< 50`) | 2.44 / 1.66 / 0.88 |
-| `--no-default-features --features model-ll` | 10 ms | **29.8 ms** | 2.42 / 1.59 / 0.90 |
+| `--no-default-features --features model-standard` | 30 ms | 50.0 ms (misses `< 50`) | 2.44 / 1.66 / 0.88 |
+| **default (`model-ll`)** | 10 ms | **29.8 ms** | 2.42 / 1.59 / 0.90 |
 
 The toy set is too small to judge quality; re-run `eval/run_eval.py` on the real set with both
 builds before choosing a shipping default. Real WASAPI shared-mode buffers add on top of both figures.
 A one-frame output cushion is not viable (40 ms but 300+ underruns / 10 s): the sink pulls fixed
 480-sample chunks at an arbitrary phase.
-Build the low-latency CLI: `cargo build --release -p stillwave-cli --no-default-features --features model-ll`.
+The default is now the low-latency model (decision 2026-12-02: faster and higher scores on `docs/eval-results.md`).
+Build the standard one: `cargo build --release -p stillwave-cli --no-default-features --features model-standard`.
 
 ## Phase 3: tray app
 

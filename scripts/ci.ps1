@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $env:Path += ";$env:USERPROFILE\.cargo\bin"
 cargo test --workspace -- --test-threads=1
 if ($LASTEXITCODE) { exit 1 }
-cargo test -p stillwave-core --no-default-features --features model-ll --test latency --test denoiser_deepfilter -- --test-threads=1
+cargo test -p stillwave-core --no-default-features --features model-standard --test latency --test denoiser_deepfilter -- --test-threads=1
 if ($LASTEXITCODE) { exit 1 }
 cargo build --release -p stillwave-cli
 if ($LASTEXITCODE) { exit 1 }

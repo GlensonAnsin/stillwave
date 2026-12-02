@@ -17,6 +17,6 @@ ctrlc = "3"
 assert_cmd = "2"
 
 [features]
-default = ["model-standard"]
+default = ["model-ll"]
 model-standard = ["stillwave-core/model-standard"]
 model-ll = ["stillwave-core/model-ll"]

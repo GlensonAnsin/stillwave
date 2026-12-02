@@ -13,6 +13,6 @@ tauri-plugin-autostart = "2"
 tauri-build = { version = "2", features = [] }
 
 [features]
-default = ["model-standard"]
+default = ["model-ll"]
 model-standard = ["stillwave-core/model-standard"]
 model-ll = ["stillwave-core/model-ll"]
