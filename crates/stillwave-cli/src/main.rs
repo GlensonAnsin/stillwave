@@ -100,6 +100,7 @@ fn main() -> Result<()> {
             let cfg = EngineConfig {
                 mic: mic.map(MicSelection::Named).unwrap_or(MicSelection::Default),
                 intensity,
+                post_filter,
                 ..Default::default()
             };
             let (engine, events) =

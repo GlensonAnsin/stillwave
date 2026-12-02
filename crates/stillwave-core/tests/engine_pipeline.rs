@@ -133,3 +133,25 @@ fn set_mic_reopens_capture() {
     assert!(f.capture_opens.load(SeqCst) > before);
     e.stop();
 }
+
+#[test]
+fn post_filter_changes_reach_the_denoiser_while_running() {
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    use std::sync::Arc;
+    use stillwave_core::testutil::{read_speech_fixture, BetaProbe, FakeFactory};
+    let beta = Arc::new(AtomicU32::new(u32::MAX));
+    let probe = BetaProbe { beta: beta.clone() };
+    let cfg = stillwave_core::engine::EngineConfig { post_filter: 0.01, ..Default::default() };
+    let (engine, _ev) = stillwave_core::engine::Engine::start(
+        Box::new(FakeFactory::new(read_speech_fixture())),
+        Box::new(probe),
+        cfg,
+    )
+    .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    assert_eq!(f32::from_bits(beta.load(SeqCst)), 0.01, "initial value applied");
+    engine.set_post_filter(0.04);
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    assert_eq!(f32::from_bits(beta.load(SeqCst)), 0.04, "runtime change applied");
+    engine.stop();
+}

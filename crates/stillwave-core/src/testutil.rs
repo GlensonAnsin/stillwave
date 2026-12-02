@@ -58,11 +58,29 @@ impl Denoiser for DelayDenoiser {
     }
 }
 
+/// Zero-latency passthrough that records the last post-filter beta it was given.
+pub struct BetaProbe {
+    pub beta: Arc<AtomicU32>,
+}
+impl Denoiser for BetaProbe {
+    fn process(&mut self, input: &[f32], output: &mut [f32]) -> Result<(), DenoiseError> {
+        check_frame(input, output)?;
+        output.copy_from_slice(input);
+        Ok(())
+    }
+    fn latency_samples(&self) -> usize {
+        0
+    }
+    fn set_post_filter(&mut self, beta: f32) {
+        self.beta.store(beta.to_bits(), SeqCst);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Fake devices (real-time paced: 10 ms per 480-sample chunk)
 // ---------------------------------------------------------------------------------------------
 use crate::device::*;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

@@ -29,16 +29,19 @@ pub struct EngineConfig {
     pub enabled: bool,
     /// Output buffer target in 10 ms frames (the "buffer size" advanced setting).
     pub out_target_frames: usize,
+    /// Post-filter strength passed to the denoiser (0.0 = off).
+    pub post_filter: f32,
 }
 impl Default for EngineConfig {
     fn default() -> Self {
-        Self { mic: MicSelection::Default, intensity: 1.0, enabled: true, out_target_frames: 2 }
+        Self { mic: MicSelection::Default, intensity: 1.0, enabled: true, out_target_frames: 2, post_filter: 0.0 }
     }
 }
 
 pub(crate) struct Control {
     pub enabled: AtomicBool,
     pub intensity: AtomicU32, // f32 bits
+    pub post_filter: AtomicU32, // f32 bits
     pub stop: AtomicBool,
     pub mic: Mutex<MicSelection>,
 }
@@ -102,6 +105,7 @@ impl Engine {
         let ctl = Arc::new(Control {
             enabled: AtomicBool::new(cfg.enabled),
             intensity: AtomicU32::new(cfg.intensity.to_bits()),
+            post_filter: AtomicU32::new(cfg.post_filter.to_bits()),
             stop: AtomicBool::new(false),
             mic: Mutex::new(cfg.mic.clone()),
         });
@@ -142,6 +146,9 @@ impl Engine {
     }
     pub fn set_intensity(&self, v: f32) {
         self.ctl.intensity.store(v.clamp(0.0, 1.0).to_bits(), Relaxed);
+    }
+    pub fn set_post_filter(&self, beta: f32) {
+        self.ctl.post_filter.store(beta.clamp(0.0, 1.0).to_bits(), Relaxed);
     }
     pub fn set_mic(&self, sel: MicSelection) {
         *self.ctl.mic.lock().unwrap() = sel;
@@ -215,6 +222,7 @@ fn process_loop(
     let (mut cons, mut prod): (Option<HeapCons<f32>>, Option<HeapProd<f32>>) = (None, None);
     let (mut inb, mut wet, mut mixed) = ([0f32; FRAME], [0f32; FRAME], [0f32; FRAME]);
     let mut was_bypassing = false;
+    let mut applied_pf = u32::MAX; // NaN bit pattern: forces the first apply
     while !ctl.stop.load(Relaxed) {
         while let Ok(c) = in_rx.try_recv() {
             cons = Some(c);
@@ -233,6 +241,11 @@ fn process_loop(
         c.pop_slice(&mut inb);
         stats.set_input_peak(inb.iter().fold(0.0f32, |m, v| m.max(v.abs())));
 
+        let pf = ctl.post_filter.load(Relaxed);
+        if pf != applied_pf {
+            den.set_post_filter(f32::from_bits(pf));
+            applied_pf = pf;
+        }
         let enabled = ctl.enabled.load(Relaxed);
         let bypass = !enabled || guard.begin_frame();
         let mut intensity = f32::from_bits(ctl.intensity.load(Relaxed));
