@@ -26,10 +26,11 @@ fn passthrough_click_through_engine_is_under_35ms() {
 // (30 ms model + 10 ms capture chunk + 10 ms output cushion), so the strict `< 50` fails, and real
 // WASAPI buffers add more. `out_target_frames = 1` gives 40 ms but underruns constantly (300+ in
 // 10 s) because the sink pulls fixed 480-sample chunks. Ignored, not relaxed, until the owner
-// decides: low-latency model (DeepFilterNet3_ll), smaller device buffers, or a looser target.
-// Run with: cargo test -p stillwave-core --test latency -- --ignored --nocapture
+// decides. The `model-ll` feature (DeepFilterNet3_ll) meets it at 29.8 ms, so the test runs there:
+//   cargo test -p stillwave-core --no-default-features --features model-ll --test latency -- --test-threads=1
+// With the standard model it stays ignored; run it with `-- --ignored --nocapture`.
 #[test]
-#[ignore = "latency target not met: see comment above"]
+#[cfg_attr(not(feature = "model-ll"), ignore = "standard model: 50.0 ms, target not met")]
 fn deepfilter_end_to_end_is_under_50ms() {
     let sig = read_speech_fixture();
     let lag = measure(Box::new(DeepFilter::new().unwrap()), sig, EngineConfig::default());

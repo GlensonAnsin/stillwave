@@ -10,4 +10,11 @@ hound = "3.5"
 ringbuf = "0.4"
 cpal = "0.15"
 ndarray = "0.15"
-deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = ["tract", "default-model"] }
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = ["tract"] }
+
+[features]
+default = ["model-standard"]
+# Standard DeepFilterNet 3: best quality, 30 ms algorithmic latency.
+model-standard = ["deep_filter/default-model"]
+# DeepFilterNet 3 low-latency variant: 10 ms algorithmic latency, quality cost unmeasured.
+model-ll = ["deep_filter/default-model-ll"]

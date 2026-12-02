@@ -8,10 +8,15 @@ name = "stillwave"
 path = "src/main.rs"
 
 [dependencies]
-stillwave-core = { path = "../stillwave-core" }
+stillwave-core = { path = "../stillwave-core", default-features = false }
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 ctrlc = "3"
 
 [dev-dependencies]
 assert_cmd = "2"
+
+[features]
+default = ["model-standard"]
+model-standard = ["stillwave-core/model-standard"]
+model-ll = ["stillwave-core/model-ll"]

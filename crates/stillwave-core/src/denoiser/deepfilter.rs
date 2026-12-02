@@ -6,7 +6,11 @@ use ndarray::{ArrayView2, ArrayViewMut2};
 /// Algorithmic delay of DeepFilterNet 3 (fft window + lookahead), in samples.
 /// 30 ms (480 FFT overlap + 2 frames lookahead; measured). Verified by the `measured_latency_matches_constant` test; if that test
 /// fails, set this to the printed measured value.
+#[cfg(not(feature = "model-ll"))]
 pub const LATENCY_SAMPLES: usize = 1440;
+/// Low-latency variant (feature `model-ll`): 10 ms, measured.
+#[cfg(feature = "model-ll")]
+pub const LATENCY_SAMPLES: usize = 480;
 
 pub struct DeepFilter {
     model: DfTract,

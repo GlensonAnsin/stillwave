@@ -22,17 +22,23 @@ Prerequisite: install VB-Cable (https://vb-audio.com/Cable/, admin + reboot). Th
 | Model algorithmic latency (DeepFilterNet 3) | 1440 samples = **30 ms** | `tests/denoiser_deepfilter.rs` |
 | Offline real-time factor | **0.041** (AMD Ryzen 7 1700) | `docs/model-license.md` |
 | Engine added latency, passthrough model, fake devices | < 35 ms (asserted) | `tests/latency.rs` |
-| End-to-end, DeepFilterNet 3, fake devices, `out_target_frames = 2` | **50.0 ms** (target < 50; test is `#[ignore]`d) | `tests/latency.rs` |
+| End-to-end, DeepFilterNet 3 standard, fake devices | **50.0 ms** (test `#[ignore]`d) | `tests/latency.rs` |
+| End-to-end, DeepFilterNet 3 low-latency (`model-ll`), fake devices | **29.8 ms** (passes) | `tests/latency.rs` |
 | Same with `out_target_frames = 1` | 40 ms but **300+ underruns / 10 s** (unusable) | experiment, Task 13 |
 | Soak test results | _not run yet_ | |
 | Live end-to-end latency (real devices) | _not measured yet_; expect more than the fake-device figure | |
 
-## Latency: open decision
+## Latency: model choice
 
-Target is under 50 ms. With the default model the fake-device chain measures 50.0 ms
-(30 ms model + 10 ms capture chunking + 10 ms output cushion). Real WASAPI shared-mode buffers add on top.
-A one-frame output cushion is not viable because the sink pulls fixed 480-sample chunks at an arbitrary phase.
-Options: (1) low-latency model `DeepFilterNet3_ll` (already shipped in the crate via the `default-model-ll`
-feature; quality cost to be measured with the harness); (2) smaller device buffers / smaller sink chunks;
-(3) accept a looser target (e.g. 70 ms, still fine for calls).
-Run the ignored test with: `cargo test -p stillwave-core --test latency -- --ignored --nocapture`.
+Target is under 50 ms. Build-time feature selects the model (core and CLI):
+
+| Build | Model delay | End-to-end, fake devices | Toy-set DNSMOS / PESQ / STOI (4 clips) |
+|---|---|---|---|
+| default (`model-standard`) | 30 ms | 50.0 ms (misses `< 50`) | 2.44 / 1.66 / 0.88 |
+| `--no-default-features --features model-ll` | 10 ms | **29.8 ms** | 2.42 / 1.59 / 0.90 |
+
+The toy set is too small to judge quality; re-run `eval/run_eval.py` on the real set with both
+builds before choosing a shipping default. Real WASAPI shared-mode buffers add on top of both figures.
+A one-frame output cushion is not viable (40 ms but 300+ underruns / 10 s): the sink pulls fixed
+480-sample chunks at an arbitrary phase.
+Build the low-latency CLI: `cargo build --release -p stillwave-cli --no-default-features --features model-ll`.
