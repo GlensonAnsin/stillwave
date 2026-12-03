@@ -159,6 +159,7 @@ impl CaptureSource for FakeCapture {
         let (f, stop) = (self.f.clone(), self.stop.clone());
         self.h = Some(std::thread::spawn(move || {
             let mut pos = 0usize;
+            let mut next = std::time::Instant::now();
             while !stop.load(SeqCst) {
                 if f.fail_capture.swap(false, SeqCst) {
                     on_error(DeviceError::Lost);
@@ -170,7 +171,11 @@ impl CaptureSource for FakeCapture {
                     pos = (pos + n) % f.signal.len();
                     push(&chunk);
                 }
-                std::thread::sleep(Duration::from_millis(10));
+                // Pace against a fixed schedule so a late wake-up is caught up, like a real audio callback.
+                next += Duration::from_millis(10);
+                if let Some(wait) = next.checked_duration_since(std::time::Instant::now()) {
+                    std::thread::sleep(wait);
+                }
             }
         }));
         Ok(())
@@ -193,10 +198,14 @@ impl Sink for FakeSink {
         let (f, stop) = (self.f.clone(), self.stop.clone());
         self.h = Some(std::thread::spawn(move || {
             let mut buf = vec![0.0f32; crate::frame::FRAME];
+            let mut next = std::time::Instant::now();
             while !stop.load(SeqCst) {
                 pull(&mut buf);
                 f.recorded.lock().unwrap().extend_from_slice(&buf);
-                std::thread::sleep(Duration::from_millis(10));
+                next += Duration::from_millis(10);
+                if let Some(wait) = next.checked_duration_since(std::time::Instant::now()) {
+                    std::thread::sleep(wait);
+                }
             }
         }));
         Ok(())
