@@ -64,3 +64,11 @@ Prerequisite: VB-Cable installed; `cargo tauri build` installer or `cargo run -p
 
 Checked so far (automated session, no VB-Cable): app launches, tray process stays up, window renders
 (dark mode, 420x680), missing-cable banner and "Check again" button appear.
+
+## Phase 5: installer sets up the virtual mic
+
+The NSIS installer (per-machine, asks for admin) runs `install-vbcable.ps1` after copying files. It skips if a CABLE
+device exists; otherwise downloads the official VB-Cable pack from vb-audio.com, checks the setup exe's Authenticode
+signature (VB-Audio's legal entity), and runs it silently. Log: `%TEMP%\stillwave-vbcable.log`.
+Not yet tested on a clean PC (needs a machine without VB-Cable; a reboot may be needed before CABLE Output appears).
+A custom driver is not free to ship: Windows needs a Microsoft-signed kernel driver (EV cert + Partner Center).
