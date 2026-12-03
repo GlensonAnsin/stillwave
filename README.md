@@ -4,11 +4,11 @@
 
 # Stillwave
 
-**Real-time microphone noise cancellation for Windows 11.**
+**Real-time microphone noise cancellation for Windows, macOS and Linux.**
 Keyboard clatter, fans and traffic stay out of your calls. Your voice stays in.
 
 [![Release](https://img.shields.io/badge/release-v0.2.0%20pre--release-0f8f88?style=for-the-badge)](../../releases)
-[![Platform](https://img.shields.io/badge/Windows-11-0f8f88?style=for-the-badge&logo=windows11&logoColor=white)](#install)
+[![Platform](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0f8f88?style=for-the-badge)](#install)
 [![Latency](https://img.shields.io/badge/latency-~30%20ms-0f8f88?style=for-the-badge)](#how-it-works)
 [![Built with](https://img.shields.io/badge/Rust-Tauri%202-0f8f88?style=for-the-badge&logo=rust&logoColor=white)](#build-from-source)
 
@@ -22,7 +22,7 @@ Keyboard clatter, fans and traffic stay out of your calls. Your voice stays in.
 
 Stillwave sits between your microphone and your call app. It cleans your voice with
 [DeepFilterNet 3](https://github.com/Rikorose/DeepFilterNet), a neural noise suppressor, and shows up as a virtual
-microphone (**CABLE Output**) that you select in Zoom, Meet, Discord, Teams, OBS and anything else that takes a mic.
+microphone that you select in Zoom, Meet, Discord, Teams, OBS and anything else that takes a mic.
 
 - **Runs locally.** Audio never leaves your PC.
 - **Low latency.** About 30 ms from mic to call app.
@@ -30,39 +30,61 @@ microphone (**CABLE Output**) that you select in Zoom, Meet, Discord, Teams, OBS
 - **Installs everything it needs.** The installer sets up the virtual microphone for you.
 
 > [!NOTE]
-> This is a first build (v0.2.0, pre-release). It is not yet tested in long real calls, not compared against Krisp,
-> and the installer is unsigned. See [Known limits](#known-limits).
+> Early build. **Windows 11 is the only platform tested by hand.** Windows 10, macOS and Linux are supported in code
+> and built by CI, but nobody has listened to them yet. Not compared against Krisp. Installers are unsigned.
+> See [Known limits](#known-limits).
 
 ## Install
 
-1. Download **`Stillwave_0.2.0_x64-setup.exe`** from [Releases](../../releases).
-2. Run it. Windows SmartScreen warns because the installer is unsigned: click **More info → Run anyway**.
-3. Accept the administrator prompt. If the virtual microphone (VB-Cable) is missing, the installer downloads it from
-   vb-audio.com, verifies its signature and installs it. This needs internet, and a reboot may be needed afterwards.
-4. Open **Stillwave** and choose your **real** microphone.
-5. In your call app, set the microphone to **CABLE Output**.
+Downloads are on the [Releases](../../releases) page. Every OS needs a virtual microphone, because that is the only
+way an app can appear as a mic.
 
-That is all. Closing the window keeps Stillwave running in the tray.
+| OS | Virtual microphone | Pick this mic in your call app |
+|---|---|---|
+| Windows 10 / 11 | VB-Cable, installed for you by the installer | `CABLE Output` |
+| macOS | BlackHole 2ch (`brew install blackhole-2ch`) | `BlackHole 2ch` |
+| Linux | Created by Stillwave itself via PipeWire/PulseAudio, no driver | `Stillwave Mic` |
+
+### Windows
+
+1. Download `Stillwave_<version>_x64-setup.exe` and run it. SmartScreen warns because it is unsigned: **More info → Run anyway**.
+2. Accept the administrator prompt. If VB-Cable is missing, the installer downloads it from vb-audio.com, verifies
+   its signature and installs it (needs internet; a reboot may be needed).
+3. Open **Stillwave**, choose your **real** microphone, then pick `CABLE Output` in your call app.
+
+### macOS
+
+1. Run `brew install blackhole-2ch`, then log out and in.
+2. Open the `.dmg` and drag Stillwave to Applications. It is unsigned: right-click it and choose **Open** the first time.
+3. Allow microphone access, pick your real mic in Stillwave and `BlackHole 2ch` in your call app.
+
+### Linux
+
+1. Needs PipeWire with `pipewire-pulse` (default on current Fedora, Ubuntu and Debian) or PulseAudio, plus `pactl`.
+2. Install the `.deb` (`sudo apt install ./Stillwave_*.deb`) or run the `.AppImage`.
+3. Pick your real mic in Stillwave and `Stillwave Mic` in your call app.
+
+Closing the window keeps Stillwave running in the tray. On GNOME the tray icon needs the AppIndicator extension.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Real microphone] --> B[WASAPI capture]
+    A[Real microphone] --> B[Audio capture]
     B --> C["DeepFilterNet 3<br/>low-latency"]
-    C --> D[CABLE Input]
-    D --> E[CABLE Output]
+    C --> D[Virtual mic input]
+    D --> E[Virtual mic output]
     E --> F[Zoom / Meet / Discord]
 ```
 
 | Part | What it does |
 |---|---|
-| `stillwave-core` | Audio I/O (cpal/WASAPI), ring buffers, the engine, DeepFilterNet 3 via the `deep_filter` crate (tract runtime) |
+| `stillwave-core` | Audio I/O (cpal: WASAPI, CoreAudio, ALSA/PulseAudio), ring buffers, the engine, DeepFilterNet 3 via the `deep_filter` crate (tract runtime) |
 | `stillwave-cli` | `devices`, `denoise` and `run` commands for testing and scripting |
 | `stillwave-app` | Tauri 2 tray app with a small vanilla-JS UI, autostart and single-instance |
 | `eval/` | Python harness scoring DNSMOS, PESQ and STOI |
 
-Settings live in `%APPDATA%\dev.stillwave.app\settings.json`. Stillwave never captures the CABLE endpoint itself,
+Settings live in `%APPDATA%\dev.stillwave.app\settings.json`. Stillwave never captures the virtual mic itself,
 so it cannot feed back into itself.
 
 ### Models
@@ -96,7 +118,7 @@ used for both tuning and measuring, so treat the numbers as indicative, not as a
 
 ## Build from source
 
-Requirements: Windows 11, Rust (pinned in `rust-toolchain.toml`), Node.js, Python 3 for the eval harness.
+Requirements: Rust (pinned in `rust-toolchain.toml`), Node.js, Python 3 for the eval harness.
 
 ```powershell
 cargo build --release                          # core, CLI and app
@@ -108,7 +130,7 @@ scripts/ci.ps1                                 # tests, build, UI tests, eval re
 ```powershell
 stillwave devices                       # list audio devices
 stillwave denoise in.wav out.wav        # offline denoise
-stillwave run                           # live: mic -> CABLE Input
+stillwave run                           # live: mic -> virtual microphone
 ```
 
 <details>
@@ -121,9 +143,11 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 
 ## Known limits
 
-- Windows 11 only. The installer is unsigned.
-- Needs VB-Cable as the virtual microphone (installed for you). Shipping our own driver would need a
-  Microsoft-signed kernel driver, which is not free.
+- Only Windows 11 has been tried by hand. Windows 10, macOS and Linux are built and unit-tested by CI, not listened to.
+- Installers are unsigned (SmartScreen, Gatekeeper). Signing costs money.
+- Windows and macOS rely on a third-party virtual mic (VB-Cable, BlackHole). Our own driver would need a Microsoft-signed
+  or Apple-notarised driver, which is not free. Linux needs none.
+- On Linux the mic list shows ALSA device names, and the virtual mic is created with `pactl`.
 - The intensity slider only changes the wet/dry mix.
 - Pauses between words are not hard-muted, so faint residual noise can be audible in gaps.
 - Not yet verified on a clean PC, in long calls, or against Krisp.
