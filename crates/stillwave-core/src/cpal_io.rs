@@ -11,9 +11,9 @@ pub fn pick_by_name(names: &[String], wanted: &str) -> Option<usize> {
     names.iter().position(|n| n.to_lowercase().contains(&w))
 }
 
-/// The VB-Cable capture endpoint carries our own output; capturing it would feed back.
+/// The virtual microphone's own endpoints carry our output; capturing one would feed back.
 pub fn is_virtual_cable(name: &str) -> bool {
-    name.to_lowercase().contains("vb-audio virtual cable")
+    crate::virtual_mic::is_virtual(name)
 }
 
 /// Index of the input to open, never a virtual cable. `Default` follows the Windows default
@@ -114,9 +114,13 @@ fn find_sink() -> Result<Device, DeviceError> {
     let host = cpal::default_host();
     let devs: Vec<Device> = host.output_devices().map_err(|e| DeviceError::Backend(e.to_string()))?.collect();
     let names: Vec<String> = devs.iter().map(|d| d.name().unwrap_or_default()).collect();
-    pick_by_name(&names, "CABLE Input")
+    crate::virtual_mic::ensure_ready().map_err(DeviceError::Backend)?;
+    let wanted: &[&str] = if cfg!(target_os = "linux") { &["pulse", "pipewire", "default"] } else { &[crate::virtual_mic::sink_match()] };
+    wanted
+        .iter()
+        .find_map(|w| pick_by_name(&names, w))
         .map(|i| devs[i].clone())
-        .ok_or_else(|| DeviceError::NotFound("CABLE Input (install VB-Cable)".into()))
+        .ok_or_else(|| DeviceError::NotFound(format!("{} ({})", crate::virtual_mic::sink_match(), crate::virtual_mic::install_hint())))
 }
 
 struct CpalCapture {
@@ -255,8 +259,11 @@ mod tests {
 
     #[test]
     fn virtual_cable_is_recognised() {
-        assert!(is_virtual_cable("CABLE Output (VB-Audio Virtual Cable)"));
-        assert!(is_virtual_cable("CABLE In 16ch (VB-Audio Virtual Cable)"));
+        #[cfg(target_os = "windows")]
+        {
+            assert!(is_virtual_cable("CABLE Output (VB-Audio Virtual Cable)"));
+            assert!(is_virtual_cable("CABLE In 16ch (VB-Audio Virtual Cable)"));
+        }
         assert!(!is_virtual_cable("Microphone (C-Media USB Headphone Set  )"));
     }
 

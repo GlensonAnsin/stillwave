@@ -66,7 +66,7 @@ enum Cmd {
     },
     /// List audio devices and check for the virtual cable.
     Devices,
-    /// Run the live engine: mic -> denoise -> VB-Cable. Ctrl+C to stop.
+    /// Run the live engine: mic -> denoise -> virtual microphone. Ctrl+C to stop.
     Run {
         #[arg(long)]
         mic: Option<String>,
@@ -112,10 +112,12 @@ fn main() -> Result<()> {
             for n in &outs {
                 println!("  {n}");
             }
-            if outs.iter().any(|n| n.to_lowercase().contains("cable input")) {
-                println!("\nVB-Cable found. In Zoom/Meet/Discord choose microphone \"CABLE Output\".");
+            let sink = stillwave_core::virtual_mic::sink_match();
+            let found = cfg!(target_os = "linux") || outs.iter().any(|n| n.to_lowercase().contains(&sink.to_lowercase()));
+            if found {
+                println!("\nVirtual microphone ready. In Zoom/Meet/Discord choose microphone \"{}\".", stillwave_core::virtual_mic::label());
             } else {
-                println!("\nVB-Cable NOT found. Install it from https://vb-audio.com/Cable/ and reboot.");
+                println!("\nVirtual microphone NOT found. {}", stillwave_core::virtual_mic::install_hint());
             }
         }
         Cmd::Run { mic, intensity, post_filter, model, tuning } => {
@@ -138,7 +140,7 @@ fn main() -> Result<()> {
             };
             let (engine, events) =
                 Engine::start(Box::new(CpalFactory::new()), make_denoiser(&model, post_filter, &tuning)?, cfg)
-                    .context("starting engine (is VB-Cable installed? run `stillwave devices`)")?;
+                    .context("starting engine (is the virtual microphone installed? run `stillwave devices`)")?;
             while !quit.load(Ordering::SeqCst) {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 for e in events.try_iter() {

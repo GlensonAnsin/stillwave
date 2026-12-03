@@ -26,6 +26,8 @@ pub struct Status {
     pub cpu_percent: f32,
     pub underruns: u64,
     pub cable_present: bool,
+    pub mic_label: String,
+    pub install_hint: String,
     pub start_with_windows: bool,
     pub buffer_frames: usize,
     pub error: Option<String>,
@@ -106,7 +108,7 @@ impl Service {
             }
             Err(e) => {
                 self.error = Some(format!(
-                    "Virtual microphone unavailable ({e}). Install VB-Cable (vb-audio.com/Cable) and reboot."
+                    "Virtual microphone unavailable ({e}). {}", crate::virtual_mic::install_hint()
                 ));
                 false
             }
@@ -170,6 +172,8 @@ impl Service {
             cpu_percent: s.as_ref().map(|s| s.cpu_percent).unwrap_or(0.0),
             underruns: s.as_ref().map(|s| s.underruns).unwrap_or(0),
             cable_present: (self.deps.cable_present)(),
+            mic_label: crate::virtual_mic::label().to_string(),
+            install_hint: crate::virtual_mic::install_hint().to_string(),
             start_with_windows: self.settings.start_with_windows,
             buffer_frames: self.settings.out_target_frames,
             error: self.error.clone(),
@@ -225,7 +229,7 @@ mod tests {
         assert!(!s.start());
         let st = s.status();
         assert!(!st.running && !st.cable_present);
-        assert!(st.error.unwrap().contains("VB-Cable"));
+        assert!(st.error.unwrap().contains(crate::virtual_mic::install_hint()));
         f.sink_present.store(true, SeqCst);
         assert!(s.start());
         let st = s.status();

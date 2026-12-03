@@ -18,7 +18,7 @@
     if (!s.cable_present) {
       return {
         kind: "error",
-        text: "VB-Cable is not installed. Install it from vb-audio.com/Cable and reboot, then press Check again.",
+        text: "The virtual microphone is not installed. " + (s.install_hint || "") + " Then press Check again.",
       };
     }
     if (s.running && s.enabled && s.passthrough) {

@@ -146,7 +146,7 @@ struct DeviceSnapshot {
 fn scan_devices() -> DeviceSnapshot {
     DeviceSnapshot {
         mics: list_inputs(),
-        cable: list_outputs().iter().any(|n| n.to_lowercase().contains("cable input")),
+        cable: cfg!(target_os = "linux") || list_outputs().iter().any(|n| n.to_lowercase().contains(&stillwave_core::virtual_mic::sink_match().to_lowercase())),
     }
 }
 

@@ -16,7 +16,7 @@ test("statLine formats numbers", () => {
 });
 
 test("banner priority: error, then missing cable, then passthrough, then event", () => {
-  const base = { running: true, cable_present: true, enabled: true, passthrough: false, error: null, last_event: null };
+  const base = { running: true, cable_present: true, install_hint: "Install VB-Cable.", enabled: true, passthrough: false, error: null, last_event: null };
   assert.strictEqual(banner(base), null);
   assert.strictEqual(banner({ ...base, error: "x" }).kind, "error");
   const nc = banner({ ...base, cable_present: false });

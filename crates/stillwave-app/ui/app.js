@@ -55,7 +55,7 @@ $("buffer").onchange = (e) => invoke("set_buffer_frames", { frames: Number(e.tar
 $("gear").onclick = () => ($("drawer").hidden = false);
 $("close").onclick = () => ($("drawer").hidden = true);
 
-listen("status", (ev) => render(ev.payload));
+listen("status", (ev) => { const l = document.getElementById("miclabel"); if (l && ev.payload.mic_label) l.textContent = ev.payload.mic_label; render(ev.payload); });
 invoke("get_status").then(async (s) => {
   await fillMics(s.mic);
   render(s);
