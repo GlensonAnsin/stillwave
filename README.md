@@ -144,6 +144,8 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 ## Known limits
 
 - Only Windows 11 has been tried by hand. Windows 10, macOS and Linux are built and unit-tested by CI, not listened to.
+- On macOS, CI runs only unit tests and builds the app; the real-time engine tests are unreliable on shared macOS runners, so
+  real-time behaviour and latency there are unmeasured.
 - Installers are unsigned (SmartScreen, Gatekeeper). Signing costs money.
 - Windows and macOS rely on a third-party virtual mic (VB-Cable, BlackHole). Our own driver would need a Microsoft-signed
   or Apple-notarised driver, which is not free. Linux needs none.
