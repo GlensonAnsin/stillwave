@@ -7,8 +7,31 @@ pub fn fixture_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
 }
 
+/// The real speech clip is not in the repo (its licence forbids it), so only some tests can use it.
+pub fn has_speech_fixture() -> bool {
+    fixture_path("speech_48k.wav").exists()
+}
+
+/// The local speech clip if present, otherwise a synthetic voiced signal (harmonics with syllable-like
+/// amplitude modulation, 3 s, ending in 0.5 s of silence) that is good enough for plumbing tests.
 pub fn read_speech_fixture() -> Vec<f32> {
-    crate::wav::read_mono_48k(&fixture_path("speech_48k.wav")).expect("fixture speech_48k.wav")
+    if has_speech_fixture() {
+        return crate::wav::read_mono_48k(&fixture_path("speech_48k.wav")).expect("fixture speech_48k.wav");
+    }
+    let sr = 48_000.0f32;
+    let n = (sr * 3.0) as usize;
+    (0..n)
+        .map(|i| {
+            let t = i as f32 / sr;
+            if t > 2.5 {
+                return 0.0;
+            }
+            let f0 = 140.0 + 20.0 * (2.0 * std::f32::consts::PI * 1.5 * t).sin();
+            let env = 0.5 * (1.0 + (2.0 * std::f32::consts::PI * 3.0 * t).sin());
+            let v: f32 = (1..=8).map(|h| (2.0 * std::f32::consts::PI * f0 * h as f32 * t).sin() / h as f32).sum();
+            0.15 * env * v
+        })
+        .collect()
 }
 
 pub fn rms(x: &[f32]) -> f32 {

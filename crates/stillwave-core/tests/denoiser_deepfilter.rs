@@ -2,7 +2,7 @@ use stillwave_core::denoiser::deepfilter::{DeepFilter, LATENCY_SAMPLES};
 use stillwave_core::denoiser::Denoiser;
 use stillwave_core::frame::FRAME;
 use stillwave_core::offline::denoise_buffer;
-use stillwave_core::testutil::{estimate_delay, read_speech_fixture, rms};
+use stillwave_core::testutil::{estimate_delay, has_speech_fixture, read_speech_fixture, rms};
 
 #[test]
 fn frame_in_frame_out() {
@@ -22,6 +22,10 @@ fn silence_in_gives_near_silence() {
 
 #[test]
 fn speech_survives_and_noise_is_reduced() {
+    if !has_speech_fixture() {
+        eprintln!("skipped: needs the local speech fixture");
+        return;
+    }
     let speech = read_speech_fixture();
     // deterministic pseudo-noise (LCG) at about -20 dBFS
     let mut s: u32 = 12345;
@@ -42,6 +46,10 @@ fn speech_survives_and_noise_is_reduced() {
 
 #[test]
 fn measured_latency_matches_constant() {
+    if !has_speech_fixture() {
+        eprintln!("skipped: needs the local speech fixture");
+        return;
+    }
     let speech = read_speech_fixture();
     let mut d = DeepFilter::new().unwrap();
     // raw (uncompensated) output via direct frame loop

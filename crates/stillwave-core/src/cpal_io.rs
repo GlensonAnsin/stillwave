@@ -253,6 +253,19 @@ impl DeviceFactory for CpalFactory {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "windows")]
+    const V: &str = "CABLE Output (VB-Audio Virtual Cable)";
+    #[cfg(target_os = "windows")]
+    const W: &str = "cable";
+    #[cfg(target_os = "macos")]
+    const V: &str = "BlackHole 2ch";
+    #[cfg(target_os = "macos")]
+    const W: &str = "blackhole";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    const V: &str = "stillwave_mic";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    const W: &str = "stillwave";
+
     fn names(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
     }
@@ -269,23 +282,23 @@ mod tests {
 
     #[test]
     fn default_input_skips_the_cable() {
-        let n = names(&["CABLE Output (VB-Audio Virtual Cable)", "Headset Microphone (Jabra)", "Microphone (C-Media)"]);
-        assert_eq!(choose_input(&n, Some("CABLE Output (VB-Audio Virtual Cable)"), &MicSelection::Default), Some(1));
+        let n = names(&[V, "Headset Microphone (Jabra)", "Microphone (C-Media)"]);
+        assert_eq!(choose_input(&n, Some(V), &MicSelection::Default), Some(1));
         assert_eq!(choose_input(&n, Some("Microphone (C-Media)"), &MicSelection::Default), Some(2));
         assert_eq!(choose_input(&n, None, &MicSelection::Default), Some(1));
     }
 
     #[test]
     fn named_input_never_matches_the_cable() {
-        let n = names(&["CABLE Output (VB-Audio Virtual Cable)", "Microphone (C-Media)"]);
-        assert_eq!(choose_input(&n, None, &MicSelection::Named("cable".into())), None);
+        let n = names(&[V, "Microphone (C-Media)"]);
+        assert_eq!(choose_input(&n, None, &MicSelection::Named(W.into())), None);
         assert_eq!(choose_input(&n, None, &MicSelection::Named("c-media".into())), Some(1));
-        assert_eq!(choose_input(&names(&["CABLE Output (VB-Audio Virtual Cable)"]), None, &MicSelection::Default), None);
+        assert_eq!(choose_input(&names(&[V]), None, &MicSelection::Default), None);
     }
 
     #[test]
     fn pick_by_name_is_case_insensitive_substring() {
-        let names = vec!["Speakers (Realtek)".to_string(), "CABLE Input (VB-Audio Virtual Cable)".to_string()];
+        let names = vec!["Speakers (Realtek)".to_string(), "Cable Input (VB-Audio Virtual Cable)".to_string()];
         assert_eq!(pick_by_name(&names, "cable input"), Some(1));
         assert_eq!(pick_by_name(&names, "realtek"), Some(0));
         assert_eq!(pick_by_name(&names, "nothing"), None);
