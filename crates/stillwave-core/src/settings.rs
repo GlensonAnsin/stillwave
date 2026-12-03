@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn saved_virtual_cable_mic_is_reset() {
-        let s = Settings { mic: Some("CABLE Output (VB-Audio Virtual Cable)".into()), ..Default::default() }.sanitized();
+        let s = Settings { mic: Some(if cfg!(target_os = "windows") { "CABLE Output (VB-Audio Virtual Cable)" } else if cfg!(target_os = "macos") { "BlackHole 2ch" } else { "stillwave_mic" }.into()), ..Default::default() }.sanitized();
         assert_eq!(s.mic, None);
         let s = Settings { mic: Some("Headset Microphone".into()), ..Default::default() }.sanitized();
         assert_eq!(s.mic.as_deref(), Some("Headset Microphone"));
