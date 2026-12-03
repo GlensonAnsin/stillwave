@@ -7,7 +7,7 @@
 **Real-time microphone noise cancellation for Windows, macOS and Linux.**
 Keyboard clatter, fans and traffic stay out of your calls. Your voice stays in.
 
-[![Release](https://img.shields.io/badge/release-v0.2.0%20pre--release-0f8f88?style=for-the-badge)](../../releases)
+[![Release](https://img.shields.io/badge/release-v0.3.0%20pre--release-0f8f88?style=for-the-badge)](../../releases)
 [![Platform](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0f8f88?style=for-the-badge)](#install)
 [![Latency](https://img.shields.io/badge/latency-~30%20ms-0f8f88?style=for-the-badge)](#how-it-works)
 [![Built with](https://img.shields.io/badge/Rust-Tauri%202-0f8f88?style=for-the-badge&logo=rust&logoColor=white)](#build-from-source)
