@@ -23,7 +23,7 @@ fn passthrough_pipeline_delivers_the_signal_with_small_delay() {
     let e = run_for(&f, Box::new(Passthrough), EngineConfig::default(), 2_500);
     e.stop();
     let rec = f.recorded.lock().unwrap().clone();
-    assert!(rec.len() > 48_000);
+    assert!(rec.len() > 48_000, "recorded only {} samples in 2.5 s", rec.len());
     let lag = estimate_delay(&sig[..24_000], &rec, 4_800);
     assert!(lag <= 1_920, "pipeline added {lag} samples ({} ms)", lag / 48);
     assert!(rms(&rec[48_000..]) > 0.2, "signal missing");
@@ -35,7 +35,9 @@ fn disabled_engine_still_passes_audio() {
     let cfg = EngineConfig { enabled: false, ..Default::default() };
     let e = run_for(&f, Box::new(Passthrough), cfg, 1_500);
     e.stop();
-    assert!(rms(&f.recorded.lock().unwrap()[24_000..]) > 0.2);
+    let rec = f.recorded.lock().unwrap().clone();
+    assert!(rec.len() > 24_000, "recorded only {} samples in 1.5 s", rec.len());
+    assert!(rms(&rec[24_000..]) > 0.2);
 }
 
 #[test]
