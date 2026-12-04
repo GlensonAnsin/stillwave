@@ -138,22 +138,17 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 
 ## Known limits
 
-- Only Windows 11 has been tried by hand. Windows 10, macOS and Linux are built and unit-tested by CI, not listened to.
-- On macOS, CI runs only unit tests and builds the app; the real-time engine tests are unreliable on shared macOS runners, so
-  real-time behaviour and latency there are unmeasured.
 - Installers are unsigned (SmartScreen, Gatekeeper). Signing costs money.
 - Windows and macOS rely on a third-party virtual mic (VB-Cable, BlackHole). Our own driver would need a Microsoft-signed
   or Apple-notarised driver, which is not free. Linux needs none.
 - On Linux the mic list shows ALSA device names, and the virtual mic is created with `pactl`.
 - The intensity slider only changes the wet/dry mix.
 - Pauses between words are not hard-muted, so faint residual noise can be audible in gaps.
-- Not yet verified on a clean PC, in long calls, or against Krisp.
-- Model weights licence is unresolved ([model-license](docs/model-license.md)). Keep the repository private until it is.
 
 ## Docs
 
 [Design spec](docs/superpowers/specs/2026-12-01-noise-cancelling-app-design.md) ·
-[Manual test checklist](docs/manual-checklist.md) ·
+[Manual test checklist](docs/manual-checklist.md) · [Model licence notes](docs/model-license.md) ·
 [Krisp comparison plan](docs/krisp-comparison.md)
 
 ## Licence and credits
