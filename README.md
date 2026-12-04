@@ -29,11 +29,6 @@ microphone that you select in Zoom, Meet, Discord, Teams, OBS and anything else 
 - **Lives in the tray.** One click to toggle, switch mic or quit.
 - **Installs everything it needs.** The installer sets up the virtual microphone for you.
 
-> [!NOTE]
-> Early build. **Windows 11 is the only platform tested by hand.** Windows 10, macOS and Linux are supported in code
-> and built by CI, but nobody has listened to them yet. Not compared against Krisp. Installers are unsigned.
-> See [Known limits](#known-limits).
-
 ## Install
 
 Downloads are on the [Releases](../../releases) page. Every OS needs a virtual microphone, because that is the only
