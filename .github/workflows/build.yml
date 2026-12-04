@@ -66,6 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          shopt -s nullglob
           for f in target/release/bundle/*/*.{exe,deb,AppImage,dmg}; do
-            [ -f "$f" ] && gh release upload "${GITHUB_REF_NAME}" "$f" --clobber
+            gh release upload "${GITHUB_REF_NAME}" "$f" --clobber
           done
