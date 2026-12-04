@@ -3,91 +3,140 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Stillwave</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
+  <header class="top">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16"/><path d="M6 18c3-6 7-6 10-2s7 4 10-2"/></svg>
     <h1>Stillwave</h1>
-    <label class="switch" title="Noise cancelling on/off (off = passthrough)">
-      <input id="power" type="checkbox"><span></span>
-    </label>
+    <button id="gear" class="icon-btn" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    </button>
   </header>
 
-  <div id="banner" class="banner" hidden></div>
-  <div id="update" class="banner warn" hidden>
-    <span id="updateText"></span>
-    <button id="updateInstall">Install and restart</button>
-  </div>
+  <main>
+    <div id="banner" class="banner" role="status" hidden>
+      <p id="bannerText"></p>
+      <button id="retry" class="btn" hidden>Check again</button>
+    </div>
+    <div id="update" class="banner info" hidden>
+      <p id="updateText"></p>
+      <button id="updateInstall" class="btn">Install and restart</button>
+    </div>
 
-  <section>
-    <label for="mic">Microphone</label>
-    <select id="mic"></select>
-    <p class="hint">In Zoom, Meet or Discord set the microphone to <b id="miclabel">CABLE Output</b>.</p>
-  </section>
+    <section id="hero" class="hero" data-state="off">
+      <div class="hero-head">
+        <div role="status">
+          <h2 id="stateTitle">Starting</h2>
+          <p id="stateDetail"></p>
+        </div>
+        <input id="power" class="switch large" type="checkbox" role="switch" aria-label="Noise removal">
+      </div>
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <ul class="legend">
+        <li class="raw">Your mic</li>
+        <li class="clean">What others hear</li>
+      </ul>
+    </section>
 
-  <section>
-    <label for="intensity">Intensity <output id="intensityOut"></output></label>
-    <input id="intensity" type="range" min="0" max="100" step="1">
-  </section>
+    <ol class="path">
+      <li>
+        <label for="mic">Your microphone</label>
+        <div class="select"><select id="mic"></select></div>
+      </li>
+      <li>
+        <p class="path-title" id="callHint">In Zoom, Meet or Discord, choose this as the mic</p>
+        <p class="target" id="miclabel">CABLE Output</p>
+      </li>
+    </ol>
 
-  <section>
-    <div class="meter"><span>In</span><div><i id="meterIn"></i></div></div>
-    <div class="meter"><span>Clean</span><div><i id="meterOut"></i></div></div>
-  </section>
+    <section class="strength">
+      <div class="split">
+        <label for="intensity">Noise removal strength</label>
+        <output id="intensityOut" for="intensity"></output>
+      </div>
+      <input id="intensity" type="range" min="0" max="100" step="1">
+      <div class="split scale" aria-hidden="true"><span>Lighter</span><span>Strongest</span></div>
+    </section>
 
-  <section class="stats">
-    <div><b id="sLat">-</b><small>latency</small></div>
-    <div><b id="sCpu">-</b><small>CPU</small></div>
-    <div><b id="sUnd">-</b><small>underruns</small></div>
-  </section>
+    <button id="phoneBtn" class="nav-row">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/></svg>
+      <span>
+        <b>Use your phone as a microphone</b>
+        <small id="phoneSummary">Connect over Wi-Fi with a QR code</small>
+      </span>
+      <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
 
-  <button id="retry" hidden>Check again</button>
-  <button id="phoneBtn" class="link">Use a phone as microphone</button>
-  <button id="gear" class="link">Settings</button>
-
-  <aside id="drawer" hidden>
-    <h2>Settings</h2>
-    <label class="row"><input id="autostart" type="checkbox"> Start at login</label>
-    <div class="row">Version <b id="version">-</b></div>
-    <button id="updateCheck">Check for updates</button>
-    <p id="updateState" class="hint"></p>
-    <label class="row">Model <select disabled><option>DeepFilterNet 3</option></select></label>
-    <details>
-      <summary>Advanced</summary>
-      <label class="row">Buffer size
-        <select id="buffer">
-          <option value="1">10 ms (may crackle)</option>
-          <option value="2">20 ms (default)</option>
-          <option value="3">30 ms</option>
-          <option value="4">40 ms</option>
-        </select>
-      </label>
-      <p class="hint">Takes effect after restarting Stillwave.</p>
+    <details class="perf">
+      <summary>Performance</summary>
+      <dl>
+        <div><dt>Model delay</dt><dd id="sLat">-</dd></div>
+        <div><dt>Processor load</dt><dd id="sCpu">-</dd></div>
+        <div><dt>Audio dropouts</dt><dd id="sUnd">-</dd></div>
+      </dl>
+      <p class="hint">If dropouts keep rising or you hear crackles, pick a larger buffer in Settings.</p>
     </details>
-    <button id="close" class="link">Close</button>
-  </aside>
+  </main>
 
-  <aside id="phoneDrawer" hidden>
-    <h2>Phone as microphone</h2>
-    <p class="hint">Your phone and this computer must be on the same Wi-Fi. No app is needed on the phone.</p>
+  <dialog id="drawer" class="sheet" aria-labelledby="settingsTitle">
+    <header class="sheet-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button id="close" class="btn">Done</button>
+    </header>
+    <div class="group" id="autoDefaultGroup" hidden>
+      <label class="setting"><span>Use Stillwave as the default mic<small>While noise removal is on, apps that use the default mic get Stillwave. Your own mic comes back when you turn it off or quit.</small></span>
+        <input id="autoDefault" class="switch" type="checkbox" role="switch">
+      </label>
+    </div>
+    <div class="group">
+      <label class="setting"><span>Start at login<small>Stillwave opens in the tray when you sign in.</small></span>
+        <input id="autostart" class="switch" type="checkbox" role="switch">
+      </label>
+    </div>
+    <div class="group">
+      <label class="setting" for="buffer"><span>Buffer size<small>Larger means fewer crackles and a little more delay. Applies after you quit Stillwave from the tray and reopen it.</small></span></label>
+      <div class="select"><select id="buffer">
+        <option value="1">10 ms, may crackle</option>
+        <option value="2">20 ms, recommended</option>
+        <option value="3">30 ms</option>
+        <option value="4">40 ms, most stable</option>
+      </select></div>
+    </div>
+    <div class="group">
+      <div class="setting"><span>Noise model</span><span class="value">DeepFilterNet 3</span></div>
+      <div class="setting"><span>Version</span><span class="value" id="version">-</span></div>
+      <button id="updateCheck" class="btn">Check for updates</button>
+      <p id="updateState" class="hint" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="phoneDrawer" class="sheet" aria-labelledby="phoneTitle">
+    <header class="sheet-head">
+      <h2 id="phoneTitle">Phone as microphone</h2>
+      <button id="phoneClose" class="btn">Back</button>
+    </header>
+    <p class="hint">Put your phone on the same Wi-Fi as this computer. There's no app to install.</p>
     <div id="phoneOff">
-      <button id="phoneStart">Connect a phone</button>
+      <button id="phoneStart" class="btn primary">Show QR code</button>
     </div>
     <div id="phoneOn" hidden>
-      <div id="qr"></div>
-      <ol class="phone-steps">
-        <li>Scan the code with your phone's camera and open the link.</li>
-        <li>If the browser warns about the certificate, continue anyway. The link is only on your network.</li>
-        <li>Tap <b>Start microphone</b> and allow access. Tick the box on the page if you also want this computer's sound on the phone (use headphones).</li>
-      </ol>
-      <p id="phoneState" class="hint"></p>
-      <p id="phoneUrl" class="hint"></p>
-      <button id="phoneStop">Stop and use my own microphone</button>
+      <div id="phonePair">
+        <div id="qr" role="img" aria-label="QR code that opens the phone page"></div>
+        <ol class="phone-steps">
+          <li>Scan the code with your phone's camera and open the link.</li>
+          <li>If the browser warns about the certificate, continue anyway. The link only works on your network.</li>
+          <li>Tap <b>Start microphone</b> and allow access. You can also play this computer's sound on the phone; use headphones if you do.</li>
+        </ol>
+        <p id="phoneUrl" class="url"></p>
+      </div>
+      <p id="phoneState" class="phone-state" role="status"></p>
+      <button id="phoneStop" class="btn">Stop and use my own microphone</button>
     </div>
-    <p id="phoneError" class="hint" hidden></p>
-    <button id="phoneClose" class="link">Close</button>
-  </aside>
+    <p id="phoneError" class="banner error" role="alert" hidden></p>
+  </dialog>
 
   <script src="format.js"></script>
   <script src="app.js"></script>

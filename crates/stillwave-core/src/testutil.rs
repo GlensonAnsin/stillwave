@@ -236,3 +236,70 @@ impl DeviceFactory for FakeFactory {
         Some(self.default_name.lock().unwrap().clone())
     }
 }
+
+pub const CABLE_ID: &str = "cable";
+
+#[derive(Default)]
+struct FakeDevices {
+    defaults: crate::system_mic::Defaults,
+    present: Vec<(&'static str, &'static str)>,
+}
+
+/// An in-memory stand-in for the system's default-microphone settings.
+#[derive(Clone)]
+pub struct FakeSystemMic(std::sync::Arc<std::sync::Mutex<FakeDevices>>);
+
+impl FakeSystemMic {
+    pub fn new() -> Self {
+        let present = vec![
+            (CABLE_ID, "CABLE Output (VB-Audio Virtual Cable)"),
+            ("usb", "Microphone (USB Camera)"),
+            ("headset", "Headset Microphone"),
+        ];
+        Self(std::sync::Arc::new(std::sync::Mutex::new(FakeDevices { defaults: Default::default(), present })))
+    }
+
+    pub fn put(&self, ids: [&str; crate::system_mic::ROLES]) {
+        self.0.lock().unwrap().defaults = ids.map(|i| Some(i.to_string()));
+    }
+
+    pub fn ids(&self) -> [String; crate::system_mic::ROLES] {
+        self.0.lock().unwrap().defaults.clone().map(Option::unwrap_or_default)
+    }
+
+    pub fn unplug(&self, id: &str) {
+        self.0.lock().unwrap().present.retain(|(i, _)| *i != id);
+    }
+}
+
+impl Default for FakeSystemMic {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl crate::system_mic::SystemMic for FakeSystemMic {
+    fn supported(&self) -> bool {
+        true
+    }
+    fn defaults(&self) -> crate::system_mic::Defaults {
+        self.0.lock().unwrap().defaults.clone()
+    }
+    fn virtual_id(&self) -> Option<String> {
+        self.0.lock().unwrap().present.iter().find(|(i, _)| *i == CABLE_ID).map(|(i, _)| i.to_string())
+    }
+    fn first_real_id(&self) -> Option<String> {
+        self.0.lock().unwrap().present.iter().rev().find(|(i, _)| *i != CABLE_ID).map(|(i, _)| i.to_string())
+    }
+    fn name(&self, id: &str) -> Option<String> {
+        self.0.lock().unwrap().present.iter().find(|(i, _)| *i == id).map(|(_, n)| n.to_string())
+    }
+    fn set_default(&self, role: usize, id: &str) -> Result<(), String> {
+        let mut g = self.0.lock().unwrap();
+        if !g.present.iter().any(|(i, _)| *i == id) {
+            return Err(format!("no device {id}"));
+        }
+        g.defaults[role] = Some(id.to_string());
+        Ok(())
+    }
+}

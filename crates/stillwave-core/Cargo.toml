@@ -14,6 +14,18 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = ["tract"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+windows-core = "0.62"
+
 [features]
 default = ["model-ll"]
 # Standard DeepFilterNet 3: 30 ms algorithmic latency (50 ms end to end; misses the 50 ms target).

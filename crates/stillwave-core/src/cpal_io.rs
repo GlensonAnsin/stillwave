@@ -1,6 +1,7 @@
 use crate::device::*;
 use crate::frame::SAMPLE_RATE;
 use crate::normalize::Normalizer;
+use crate::system_mic::PreferredMic;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 use std::sync::mpsc::{channel, Sender};
@@ -29,6 +30,12 @@ pub fn choose_input(names: &[String], default_name: Option<&str>, sel: &MicSelec
             names.iter().position(|n| usable(n) && n.to_lowercase().contains(&w))
         }
     }
+}
+
+/// What "System default" means: the OS default, or the remembered real mic while the virtual one
+/// holds that spot.
+pub fn real_default(os_default: Option<String>, preferred: Option<String>) -> Option<String> {
+    os_default.filter(|n| !is_virtual_cable(n)).or(preferred)
 }
 
 pub fn list_inputs() -> Vec<String> {
@@ -83,25 +90,30 @@ impl StreamThread {
     }
 }
 
-pub struct CpalFactory;
+#[derive(Default)]
+pub struct CpalFactory {
+    preferred: PreferredMic,
+}
 
 impl CpalFactory {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    pub fn following(preferred: PreferredMic) -> Self {
+        Self { preferred }
+    }
+
+    fn default_input_name(&self) -> Option<String> {
+        let os = cpal::default_host().default_input_device().and_then(|d| d.name().ok());
+        real_default(os, self.preferred.lock().unwrap_or_else(|e| e.into_inner()).clone())
     }
 }
 
-impl Default for CpalFactory {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-fn find_input(sel: &MicSelection) -> Result<Device, DeviceError> {
+fn find_input(sel: &MicSelection, default_name: Option<String>) -> Result<Device, DeviceError> {
     let host = cpal::default_host();
     let devs: Vec<Device> = host.input_devices().map_err(|e| DeviceError::Backend(e.to_string()))?.collect();
     let names: Vec<String> = devs.iter().map(|d| d.name().unwrap_or_default()).collect();
-    let default_name = host.default_input_device().and_then(|d| d.name().ok());
     choose_input(&names, default_name.as_deref(), sel).map(|i| devs[i].clone()).ok_or_else(|| {
         DeviceError::NotFound(match sel {
             MicSelection::Default => "default microphone".into(),
@@ -270,20 +282,17 @@ pub fn open_loopback() -> Result<Box<dyn CaptureSource>, DeviceError> {
 
 impl DeviceFactory for CpalFactory {
     fn open_capture(&self, sel: &MicSelection) -> Result<Box<dyn CaptureSource>, DeviceError> {
-        Ok(Box::new(CpalCapture { device: find_input(sel)?, th: None, loopback: false }))
+        let device = find_input(sel, self.default_input_name())?;
+        Ok(Box::new(CpalCapture { device, th: None, loopback: false }))
     }
     fn open_sink(&self) -> Result<Box<dyn Sink>, DeviceError> {
         Ok(Box::new(CpalSink { device: find_sink()?, th: None }))
     }
     fn default_capture_name(&self) -> Option<String> {
-        let host = cpal::default_host();
-        let name = host.default_input_device().and_then(|d| d.name().ok())?;
-        if !is_virtual_cable(&name) {
-            return Some(name);
-        }
-        // Default is our own cable: report the real input we would actually open instead.
+        // Report the input that would actually be opened, which is never our own cable.
+        let preferred = self.default_input_name();
         let names = list_inputs();
-        choose_input(&names, None, &MicSelection::Default).map(|i| names[i].clone())
+        choose_input(&names, preferred.as_deref(), &MicSelection::Default).map(|i| names[i].clone())
     }
 }
 
@@ -332,6 +341,14 @@ mod tests {
         assert_eq!(choose_input(&n, None, &MicSelection::Named(W.into())), None);
         assert_eq!(choose_input(&n, None, &MicSelection::Named("c-media".into())), Some(1));
         assert_eq!(choose_input(&names(&[V]), None, &MicSelection::Default), None);
+    }
+
+    #[test]
+    fn the_remembered_mic_stands_in_while_the_cable_is_default() {
+        let s = |n: &str| Some(n.to_string());
+        assert_eq!(real_default(s(V), s("Headset")), s("Headset"));
+        assert_eq!(real_default(s("USB Mic"), s("Headset")), s("USB Mic"));
+        assert_eq!(real_default(s(V), None), None);
     }
 
     #[test]

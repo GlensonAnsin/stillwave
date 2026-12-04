@@ -55,7 +55,10 @@ way an app can appear as a mic.
 1. Download `Stillwave_<version>_x64-setup.exe` and run it. SmartScreen warns because it is unsigned: **More info → Run anyway**.
 2. Accept the administrator prompt. If VB-Cable is missing, the installer downloads it from vb-audio.com, verifies
    its signature and installs it (needs internet; a reboot may be needed).
-3. Open **Stillwave**, choose your **real** microphone, then pick `CABLE Output` in your call app.
+3. Open **Stillwave** and choose your **real** microphone. While noise removal is on, Stillwave makes `CABLE Output`
+   the Windows default mic, so apps set to **Default** need no setup; in apps where you picked a specific mic, choose
+   `CABLE Output`. Your previous default comes back when you turn noise removal off or quit. You can switch this off
+   in Settings.
 
 ### macOS
 
