@@ -82,6 +82,35 @@ $("phoneClose").onclick = () => {
 };
 $("phoneStart").onclick = () => phoneAct("phone_start");
 $("phoneStop").onclick = () => phoneAct("phone_stop");
+function showUpdate(u) {
+  $("update").hidden = !u.available;
+  if (u.available) $("updateText").textContent = "Version " + u.version + " is available.";
+}
+$("updateInstall").onclick = async () => {
+  $("updateInstall").disabled = true;
+  $("updateText").textContent = "Downloading the update...";
+  try {
+    await invoke("install_update");
+  } catch (e) {
+    $("updateText").textContent = "Update failed: " + e;
+    $("updateInstall").disabled = false;
+  }
+};
+$("updateCheck").onclick = async () => {
+  $("updateState").textContent = "Checking...";
+  try {
+    const u = await invoke("check_update");
+    $("version").textContent = u.current;
+    showUpdate(u);
+    $("updateState").textContent = !u.supported
+      ? "Updates for this install come from your package manager."
+      : u.available ? "Version " + u.version + " is available." : "You have the latest version.";
+  } catch (e) {
+    $("updateState").textContent = "Could not check for updates.";
+  }
+};
+listen("update-available", (ev) => showUpdate(ev.payload));
+invoke("check_update").then((u) => { $("version").textContent = u.current; }).catch(() => {});
 $("gear").onclick = () => ($("drawer").hidden = false);
 $("close").onclick = () => ($("drawer").hidden = true);
 

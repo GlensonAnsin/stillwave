@@ -28,6 +28,7 @@ microphone that you select in Zoom, Meet, Discord, Teams, OBS and anything else 
 - **Low latency.** About 30 ms from mic to call app.
 - **Windows, macOS and Linux.** Apple Silicon and Intel Macs both have a build.
 - **Phone as a microphone.** Scan a QR code and your phone's mic is cleaned too, with no app on the phone.
+- **Updates itself.** Stillwave tells you when a new version is out and installs it with one click.
 - **Lives in the tray.** One click to toggle, switch mic or quit.
 - **Installs everything it needs.** The Windows installer sets up the virtual microphone for you.
 
@@ -69,6 +70,14 @@ way an app can appear as a mic.
 3. Pick your real mic in Stillwave and `Stillwave Mic` in your call app.
 
 Closing the window keeps Stillwave running in the tray. On GNOME the tray icon needs the AppIndicator extension.
+
+### Updates
+
+Stillwave checks for a new version shortly after it starts and every few hours. When one is out, a banner appears with
+**Install and restart**. You can also check by hand under **Settings → Check for updates**. Updates are downloaded from
+the GitHub release and verified against a signature before they are installed.
+
+Linux `.deb` installs are updated by your package manager; the AppImage, Windows and macOS builds update themselves.
 
 ## Use your phone as a microphone
 
@@ -160,7 +169,9 @@ stillwave run --phone                   # live, using a phone as the mic (prints
 ```
 
 GitHub Actions (`.github/workflows/build.yml`) builds and tests on Windows, Linux and macOS for every push. Pushing a
-`v*` tag builds the installers (including the Intel Mac one, cross-compiled) and attaches them to the release.
+`v*` tag builds the installers (including the Intel Mac one, cross-compiled), signs the update files and attaches
+everything, plus the `latest.json` the app reads to find new versions, to the release. The signing key is the
+`TAURI_SIGNING_PRIVATE_KEY` repository secret; the matching public key is in `crates/stillwave-app/tauri.conf.json`.
 
 <details>
 <summary>Evaluation data</summary>
@@ -174,6 +185,7 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 
 | Version | Changes |
 |---|---|
+| **Next** | Automatic updates: an in-app banner and **Check for updates**, signed update files published with each release. |
 | **0.4.0** | Use a phone as a microphone (QR pairing, no phone app, Android and iPhone). `stillwave run --phone`. Intel Mac build. Windows firewall rule for the phone feature. |
 | **0.3.0** | Windows, macOS and Linux. A virtual microphone per OS (VB-Cable, BlackHole, or one Stillwave creates itself on Linux). CI builds and tests all three. |
 | **0.2.0** | The Windows installer downloads and installs VB-Cable for you. README with logo. |

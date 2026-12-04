@@ -11,6 +11,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_updater::UpdaterExt;
 
 struct AppState(Mutex<Service>);
 
@@ -39,6 +40,50 @@ fn phone_info(p: &PhoneState) -> PhoneInfo {
         })
     });
     PhoneInfo { listening: g.is_some(), url, qr_svg, connected: p.hub.connected_name() }
+}
+
+#[derive(serde::Serialize, Clone)]
+struct UpdateInfo {
+    available: bool,
+    version: Option<String>,
+    notes: Option<String>,
+    current: String,
+    /// False where the app cannot replace itself (a Linux .deb is updated by the package manager).
+    supported: bool,
+}
+
+fn updates_supported() -> bool {
+    !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
+}
+
+async fn find_update(app: &AppHandle) -> Result<UpdateInfo, String> {
+    let current = app.package_info().version.to_string();
+    if !updates_supported() {
+        return Ok(UpdateInfo { available: false, version: None, notes: None, current, supported: false });
+    }
+    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    Ok(match found {
+        Some(u) => UpdateInfo { available: true, version: Some(u.version), notes: u.body, current, supported: true },
+        None => UpdateInfo { available: false, version: None, notes: None, current, supported: true },
+    })
+}
+
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
+    find_update(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No update available".to_string())?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    app.restart()
 }
 
 #[tauri::command]
@@ -259,6 +304,7 @@ fn make_service_deps(hub: PhoneHub) -> ServiceDeps {
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .on_window_event(|w, e| {
@@ -278,7 +324,9 @@ fn main() {
             set_buffer_frames,
             phone_status,
             phone_start,
-            phone_stop
+            phone_stop,
+            check_update,
+            install_update
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
@@ -305,6 +353,20 @@ fn main() {
             if !std::env::args().any(|a| a == "--minimized") {
                 show_main(app.handle());
             }
+
+            // Look for a new version shortly after start and then every few hours; the UI shows a banner.
+            let updater_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(15));
+                loop {
+                    if let Ok(info) = tauri::async_runtime::block_on(find_update(&updater_handle)) {
+                        if info.available {
+                            let _ = updater_handle.emit("update-available", info);
+                        }
+                    }
+                    std::thread::sleep(Duration::from_secs(6 * 3600));
+                }
+            });
 
             // 10 Hz status feed; tray menu re-synced every 3 s (mic hot-plug, external changes).
             let handle = app.handle().clone();
