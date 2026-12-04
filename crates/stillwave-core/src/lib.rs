@@ -8,6 +8,7 @@ pub mod guard;
 pub mod mixer;
 pub mod normalize;
 pub mod offline;
+pub mod phone;
 pub mod service;
 pub mod settings;
 pub mod testutil;
