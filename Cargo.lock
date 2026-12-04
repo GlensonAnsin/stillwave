@@ -4750,7 +4750,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "stillwave-app"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "qrcode",
  "serde",
@@ -4766,7 +4766,7 @@ dependencies = [
 
 [[package]]
 name = "stillwave-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -4779,7 +4779,7 @@ dependencies = [
 
 [[package]]
 name = "stillwave-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cpal",
  "deep_filter",
@@ -4794,7 +4794,7 @@ dependencies = [
 
 [[package]]
 name = "stillwave-phone"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "axum-server",

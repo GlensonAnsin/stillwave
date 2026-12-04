@@ -7,7 +7,7 @@
 **Real-time microphone noise cancellation for Windows, macOS and Linux.**
 Keyboard clatter, fans and traffic stay out of your calls. Your voice stays in.
 
-[![Release](https://img.shields.io/badge/release-v0.4.0-0f8f88?style=for-the-badge)](../../releases)
+[![Release](https://img.shields.io/badge/release-v0.5.0-0f8f88?style=for-the-badge)](../../releases)
 [![Platform](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0f8f88?style=for-the-badge)](#install)
 [![Latency](https://img.shields.io/badge/latency-~30%20ms-0f8f88?style=for-the-badge)](#how-it-works)
 [![Built with](https://img.shields.io/badge/Rust-Tauri%202-0f8f88?style=for-the-badge&logo=rust&logoColor=white)](#build-from-source)
@@ -185,7 +185,7 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 
 | Version | Changes |
 |---|---|
-| **Next** | Automatic updates: an in-app banner and **Check for updates**, signed update files published with each release. |
+| **0.5.0** | Automatic updates: an in-app banner and **Check for updates**, signed update files published with each release. |
 | **0.4.0** | Use a phone as a microphone (QR pairing, no phone app, Android and iPhone). `stillwave run --phone`. Intel Mac build. Windows firewall rule for the phone feature. |
 | **0.3.0** | Windows, macOS and Linux. A virtual microphone per OS (VB-Cable, BlackHole, or one Stillwave creates itself on Linux). CI builds and tests all three. |
 | **0.2.0** | The Windows installer downloads and installs VB-Cable for you. README with logo. |
