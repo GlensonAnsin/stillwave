@@ -15,6 +15,8 @@ use serde::Deserialize;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
+use stillwave_core::device::CaptureSource;
+use stillwave_core::device::DeviceError;
 use stillwave_core::phone::PhoneHub;
 
 const PAGE: &str = include_str!("phone.html");
@@ -29,7 +31,10 @@ pub enum PhoneError {
     Random(String),
 }
 
-#[derive(Debug, Clone)]
+/// Opens a capture of what the computer is playing (sent to the phone's speaker). Replaceable for tests.
+pub type SpeakerSource = Arc<dyn Fn() -> Result<Box<dyn CaptureSource>, DeviceError> + Send + Sync>;
+
+#[derive(Clone)]
 pub struct ServerConfig {
     /// 0 picks a free port.
     pub port: u16,
@@ -38,11 +43,18 @@ pub struct ServerConfig {
     pub bind: IpAddr,
     /// Host shown in the URL; defaults to the machine's LAN address.
     pub public_host: Option<String>,
+    pub speaker_source: SpeakerSource,
 }
 
 impl Default for ServerConfig {
     fn default() -> Self {
-        Self { port: 8443, tls: true, bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED), public_host: None }
+        Self {
+            port: 8443,
+            tls: true,
+            bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            public_host: None,
+            speaker_source: Arc::new(stillwave_core::cpal_io::open_loopback),
+        }
     }
 }
 
@@ -73,6 +85,7 @@ impl Drop for PhoneServer {
 struct AppState {
     hub: PhoneHub,
     token: Arc<str>,
+    speaker: SpeakerSource,
 }
 
 #[derive(Deserialize)]
@@ -84,6 +97,14 @@ struct TokenQuery {
 struct Hello {
     name: String,
     rate: u32,
+    /// The phone wants the computer's sound played on it.
+    #[serde(default)]
+    speaker: bool,
+}
+
+/// 48 kHz mono f32 -> little-endian 16-bit PCM bytes.
+pub fn f32_to_i16_le(x: &[f32]) -> Vec<u8> {
+    x.iter().flat_map(|&v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect()
 }
 
 /// The machine's address on the local network (no packet is sent).
@@ -127,10 +148,10 @@ async fn ws(State(st): State<AppState>, Query(q): Query<TokenQuery>, up: WebSock
     if !token_ok(&st.token, q.t.as_deref()) {
         return forbidden();
     }
-    up.max_message_size(64 * 1024).on_upgrade(move |sock| stream(sock, st.hub))
+    up.max_message_size(64 * 1024).on_upgrade(move |sock| stream(sock, st.hub, st.speaker))
 }
 
-async fn stream(mut sock: WebSocket, hub: PhoneHub) {
+async fn stream(mut sock: WebSocket, hub: PhoneHub, speaker: SpeakerSource) {
     // The first message must be a text hello with the phone's name and sample rate.
     let hello = match tokio::time::timeout(Duration::from_secs(5), sock.recv()).await {
         Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Hello>(&t).ok(),
@@ -144,13 +165,51 @@ async fn stream(mut sock: WebSocket, hub: PhoneHub) {
         let _ = sock.close().await;
         return;
     };
-    while let Some(Ok(msg)) = sock.recv().await {
-        match msg {
-            Message::Binary(b) => session.push_i16_le(&b),
-            Message::Close(_) => break,
-            Message::Text(t) if t == "bye" => break,
-            _ => {}
+
+    // Optional: send the computer's sound to the phone over the same connection.
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+    let mut tap: Option<Box<dyn CaptureSource>> = None;
+    if hello.speaker {
+        let started = (speaker)().and_then(|mut cap| {
+            let tx = tx.clone();
+            cap.start(
+                Box::new(move |frame| {
+                    let _ = tx.try_send(f32_to_i16_le(frame)); // a slow phone drops audio, never blocks capture
+                }),
+                Box::new(|_| {}),
+            )
+            .map(|_| cap)
+        });
+        match started {
+            Ok(cap) => {
+                tap = Some(cap);
+                hub.set_speaker_active(true);
+            }
+            Err(e) => {
+                let reason = e.to_string().replace('"', "'");
+                let _ = sock.send(Message::Text(format!(r#"{{"speaker":"unavailable","reason":"{reason}"}}"#))).await;
+            }
         }
+    }
+
+    loop {
+        tokio::select! {
+            msg = sock.recv() => match msg {
+                Some(Ok(Message::Binary(b))) => session.push_i16_le(&b),
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                Some(Ok(Message::Text(t))) if t == "bye" => break,
+                _ => {}
+            },
+            Some(frame) = rx.recv() => {
+                if sock.send(Message::Binary(frame)).await.is_err() {
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(mut cap) = tap {
+        cap.stop();
+        hub.set_speaker_active(false);
     }
     // dropping `session` disconnects the phone
 }
@@ -190,7 +249,7 @@ pub fn start(hub: PhoneHub, cfg: ServerConfig) -> Result<PhoneServer, PhoneError
     let app = Router::new()
         .route("/", get(index))
         .route("/ws", get(ws))
-        .with_state(AppState { hub, token: token.clone().into() });
+        .with_state(AppState { hub, token: token.clone().into(), speaker: cfg.speaker_source.clone() });
     let handle = axum_server::Handle::new();
     let h2 = handle.clone();
     let thread = std::thread::spawn(move || {
@@ -225,7 +284,7 @@ mod tests {
     use std::net::TcpStream;
 
     fn plain_server(hub: &PhoneHub) -> PhoneServer {
-        let cfg = ServerConfig { port: 0, tls: false, bind: Ipv4Addr::LOCALHOST.into(), public_host: Some("127.0.0.1".into()) };
+        let cfg = ServerConfig { port: 0, tls: false, bind: Ipv4Addr::LOCALHOST.into(), public_host: Some("127.0.0.1".into()), ..Default::default() };
         start(hub.clone(), cfg).unwrap()
     }
 
@@ -288,6 +347,108 @@ mod tests {
         srv.stop();
     }
 
+    struct ToneTap {
+        stop: Arc<std::sync::atomic::AtomicBool>,
+        h: Option<std::thread::JoinHandle<()>>,
+    }
+    impl CaptureSource for ToneTap {
+        fn start(&mut self, mut push: stillwave_core::device::PushFn, _e: stillwave_core::device::ErrorFn) -> Result<(), DeviceError> {
+            let stop = self.stop.clone();
+            self.h = Some(std::thread::spawn(move || {
+                let mut n = 0usize;
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    let f: Vec<f32> = (0..480).map(|i| ((n + i) as f32 * 0.05).sin() * 0.5).collect();
+                    n += 480;
+                    push(&f);
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }));
+            Ok(())
+        }
+        fn stop(&mut self) {
+            self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            if let Some(h) = self.h.take() {
+                let _ = h.join();
+            }
+        }
+    }
+
+    fn server_with(hub: &PhoneHub, source: SpeakerSource) -> PhoneServer {
+        let cfg = ServerConfig {
+            port: 0,
+            tls: false,
+            bind: Ipv4Addr::LOCALHOST.into(),
+            public_host: Some("127.0.0.1".into()),
+            speaker_source: source,
+        };
+        start(hub.clone(), cfg).unwrap()
+    }
+
+    #[test]
+    fn computer_sound_is_sent_to_a_phone_that_asks_for_it() {
+        let hub = PhoneHub::new();
+        let srv = server_with(
+            &hub,
+            Arc::new(|| Ok(Box::new(ToneTap { stop: Arc::new(false.into()), h: None }) as Box<dyn CaptureSource>)),
+        );
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{}/ws?t={}", srv.port, srv.token)).unwrap();
+        ws.send(tungstenite::Message::Text(r#"{"name":"P","rate":48000,"speaker":true}"#.into())).unwrap();
+        let mut bytes = 0usize;
+        let mut loud = false;
+        while bytes < 4_800 * 2 {
+            match ws.read().unwrap() {
+                tungstenite::Message::Binary(b) => {
+                    bytes += b.len();
+                    loud |= b.chunks_exact(2).any(|c| i16::from_le_bytes([c[0], c[1]]).abs() > 8_000);
+                }
+                _ => {}
+            }
+        }
+        assert!(loud, "the tone did not arrive");
+        assert!(hub.speaker_active());
+        ws.close(None).unwrap();
+        drop(ws);
+        assert!(wait_for(|| (!hub.speaker_active()).then_some(())).is_some(), "speaker flag stayed on");
+        srv.stop();
+    }
+
+    #[test]
+    fn nothing_is_sent_unless_the_phone_asks() {
+        let hub = PhoneHub::new();
+        let srv = server_with(&hub, Arc::new(|| panic!("must not open the computer's sound")));
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{}/ws?t={}", srv.port, srv.token)).unwrap();
+        ws.send(tungstenite::Message::Text(r#"{"name":"P","rate":48000}"#.into())).unwrap();
+        assert_eq!(wait_for(|| hub.connected_name()).as_deref(), Some("P"));
+        assert!(!hub.speaker_active());
+        ws.close(None).unwrap();
+        srv.stop();
+    }
+
+    #[test]
+    fn unavailable_computer_sound_is_reported_and_the_mic_still_works() {
+        let hub = PhoneHub::new();
+        let srv = server_with(&hub, Arc::new(|| Err(DeviceError::NotFound("default speakers".into()))));
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{}/ws?t={}", srv.port, srv.token)).unwrap();
+        ws.send(tungstenite::Message::Text(r#"{"name":"P","rate":48000,"speaker":true}"#.into())).unwrap();
+        match ws.read().unwrap() {
+            tungstenite::Message::Text(t) => {
+                let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+                assert_eq!(v["speaker"], "unavailable");
+                assert!(v["reason"].as_str().unwrap().contains("default speakers"));
+            }
+            m => panic!("expected the unavailable notice, got {m:?}"),
+        }
+        assert_eq!(hub.connected_name().as_deref(), Some("P"));
+        assert!(!hub.speaker_active());
+        ws.close(None).unwrap();
+        srv.stop();
+    }
+
+    #[test]
+    fn pcm_conversion_clamps_and_is_little_endian() {
+        assert_eq!(f32_to_i16_le(&[0.0, 1.0, -2.0]), vec![0, 0, 0xFF, 0x7F, 0x01, 0x80]);
+    }
+
     #[test]
     fn token_compare_and_generation() {
         assert!(token_ok("abc", Some("abc")));
@@ -302,7 +463,7 @@ mod tests {
     #[test]
     fn tls_server_starts_and_reports_an_https_url() {
         let hub = PhoneHub::new();
-        let cfg = ServerConfig { port: 0, tls: true, bind: Ipv4Addr::LOCALHOST.into(), public_host: Some("127.0.0.1".into()) };
+        let cfg = ServerConfig { port: 0, tls: true, bind: Ipv4Addr::LOCALHOST.into(), public_host: Some("127.0.0.1".into()), ..Default::default() };
         let srv = start(hub, cfg).unwrap();
         assert!(srv.url.starts_with("https://127.0.0.1:"));
         assert!(wait_for(|| TcpStream::connect(("127.0.0.1", srv.port)).ok()).is_some());

@@ -59,7 +59,8 @@ function renderPhone(p) {
   $("qr").innerHTML = p.qr_svg || "";
   $("phoneUrl").textContent = p.url || "";
   $("phoneState").textContent = p.connected
-    ? "Connected: " + p.connected + ". Stillwave is now using it as the microphone."
+    ? "Connected: " + p.connected + ". Stillwave is now using it as the microphone." +
+      (p.speaker ? " It is also playing this computer's sound." : "")
     : "Waiting for the phone...";
 }
 async function phoneAct(cmd) {

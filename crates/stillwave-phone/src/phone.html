@@ -24,6 +24,9 @@
   .meter i { display:block; height:100%; width:0; background:var(--accent); transition:width .08s; }
   .status { min-height:1.4em; font-size:.9rem; color:var(--muted); }
   .status.bad { color:var(--bad); }
+  .check { display:flex; gap:8px; align-items:center; color:var(--fg); font-size:1rem; margin:0 0 4px; }
+  .check input { width:auto; margin:0; }
+  .note { font-size:.85rem; margin:0 0 16px; }
   .hidden { display:none; }
 </style>
 </head>
@@ -35,6 +38,8 @@
   <div id="setup">
     <label for="name">Name shown on the computer</label>
     <input id="name" maxlength="40" autocomplete="off">
+    <label class="check"><input id="speaker" type="checkbox"> Also play my computer's sound on this phone</label>
+    <p class="note">Use headphones with this, or the phone's microphone will pick up its own speaker.</p>
     <button id="start">Start microphone</button>
   </div>
 
@@ -56,7 +61,7 @@
     nameBox.value = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android phone" : "Phone";
   }
 
-  let ws = null, ctx = null, stream = null, node = null, wake = null, running = false;
+  let ws = null, ctx = null, stream = null, node = null, player = null, wake = null, running = false, wantSpeaker = false;
 
   function say(msg, bad) { const s = $("status"); s.textContent = msg; s.className = "status" + (bad ? " bad" : ""); }
   function show(live) { $("setup").classList.toggle("hidden", live); $("live").classList.toggle("hidden", !live); }
@@ -65,7 +70,33 @@
     class Tap extends AudioWorkletProcessor {
       process(inputs) { const ch = inputs[0] && inputs[0][0]; if (ch) this.port.postMessage(ch.slice(0)); return true; }
     }
-    registerProcessor("tap", Tap);`;
+    registerProcessor("tap", Tap);
+
+    // Plays the computer's sound (48 kHz mono) at whatever rate this phone runs, with a small jitter buffer.
+    class Player extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.ring = new Float32Array(96000); this.w = 0; this.r = 0; this.primed = false;
+        this.ratio = 48000 / sampleRate;
+        this.port.onmessage = (e) => {
+          const x = e.data;
+          for (let i = 0; i < x.length; i++) this.ring[(this.w++) % this.ring.length] = x[i];
+          if (this.w - this.r > 48000 * 0.4) this.r = this.w - 48000 * 0.15; // too far behind: skip ahead, stay low latency
+        };
+      }
+      process(_in, outputs) {
+        const out = outputs[0][0];
+        if (!this.primed && this.w - this.r >= 48000 * 0.12) this.primed = true;
+        for (let i = 0; i < out.length; i++) {
+          if (!this.primed || this.w - this.r < 2) { out[i] = 0; this.primed = false; continue; }
+          const k = Math.floor(this.r), f = this.r - k, n = this.ring.length;
+          out[i] = this.ring[k % n] * (1 - f) + this.ring[(k + 1) % n] * f;
+          this.r += this.ratio;
+        }
+        return true;
+      }
+    }
+    registerProcessor("player", Player);`;
 
   async function start() {
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -90,13 +121,33 @@
     node = new AudioWorkletNode(ctx, "tap", { numberOfInputs: 1, numberOfOutputs: 0 });
     ctx.createMediaStreamSource(stream).connect(node);
 
+    wantSpeaker = $("speaker").checked;
+    if (wantSpeaker) {
+      player = new AudioWorkletNode(ctx, "player", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+      player.connect(ctx.destination);
+    }
+
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/ws?t=${encodeURIComponent(token)}`);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => {
-      ws.send(JSON.stringify({ name: nameBox.value.trim() || "Phone", rate: ctx.sampleRate }));
+      ws.send(JSON.stringify({ name: nameBox.value.trim() || "Phone", rate: ctx.sampleRate, speaker: wantSpeaker }));
       running = true; show(true); say("Connected. Pick \"Phone: " + (nameBox.value.trim() || "Phone") + "\" in Stillwave.");
       keepAwake();
+    };
+    ws.onmessage = (ev) => {
+      if (typeof ev.data === "string") {
+        try {
+          const m = JSON.parse(ev.data);
+          if (m.speaker === "unavailable") say("Connected, but the computer's sound is not available: " + (m.reason || "unknown reason"), true);
+        } catch (_) {}
+        return;
+      }
+      if (!player) return;
+      const i16 = new Int16Array(ev.data, 0, Math.floor(ev.data.byteLength / 2));
+      const f32 = new Float32Array(i16.length);
+      for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+      player.port.postMessage(f32, [f32.buffer]);
     };
     ws.onclose = () => { if (running) { say("Disconnected from the computer.", true); stop(false); } };
     ws.onerror = () => { if (!running) say("Could not reach the computer. Check you are on the same Wi-Fi.", true); };
@@ -126,10 +177,11 @@
     running = false;
     try { if (ws && ws.readyState === 1 && userInitiated) ws.send("bye"); if (ws) ws.close(); } catch (_) {}
     try { if (node) node.disconnect(); } catch (_) {}
+    try { if (player) player.disconnect(); } catch (_) {}
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
     try { if (ctx) ctx.close(); } catch (_) {}
     try { if (wake) wake.release(); } catch (_) {}
-    ws = ctx = stream = node = wake = null;
+    ws = ctx = stream = node = player = wake = null;
     show(false);
     if (userInitiated) say("Stopped.");
   }

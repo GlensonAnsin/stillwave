@@ -5,6 +5,8 @@ pub mod drift;
 pub mod engine;
 pub mod frame;
 pub mod guard;
+#[cfg(target_os = "linux")]
+pub mod loopback_linux;
 pub mod mixer;
 pub mod normalize;
 pub mod offline;

@@ -27,7 +27,7 @@ microphone that you select in Zoom, Meet, Discord, Teams, OBS and anything else 
 - **Runs locally.** Audio never leaves your PC.
 - **Low latency.** About 30 ms from mic to call app.
 - **Windows, macOS and Linux.** Apple Silicon and Intel Macs both have a build.
-- **Phone as a microphone.** Scan a QR code and your phone's mic is cleaned too, with no app on the phone.
+- **Phone as a microphone and speaker.** Scan a QR code and your phone's mic is cleaned too, and it can play your computer's sound as a wireless headset. No app on the phone.
 - **Updates itself.** Stillwave tells you when a new version is out and installs it with one click.
 - **Lives in the tray.** One click to toggle, switch mic or quit.
 - **Installs everything it needs.** The Windows installer sets up the virtual microphone for you.
@@ -88,6 +88,13 @@ No app needed on the phone, and it works with Android and iPhone. The phone and 
    link is local to your network: continue anyway.
 3. Tap **Start microphone** and allow access. Stillwave switches to the phone, cleans it, and sends it to the virtual
    microphone like any other mic. **Stop** puts your own microphone back.
+4. Optional: tick **Also play my computer's sound on this phone** before you start. Whatever the computer plays, such as
+   the other people in a call, is sent to the phone's speaker or headphones. Use headphones, or the phone's microphone
+   will pick up its own speaker. The sound arrives roughly 100-300 ms late.
+
+On Windows and Linux the computer's sound is captured without any extra software. On macOS it needs a loopback device:
+`brew install blackhole-16ch`, then create a Multi-Output device in Audio MIDI Setup that includes your speakers and
+BlackHole 16ch, and use it as the sound output.
 
 The link carries a one-time random token, only works while the feature is switched on, and the phone's audio never leaves
 your network. Keep the phone's screen on while it streams. The Windows installer adds a firewall rule that allows the
@@ -113,7 +120,7 @@ flowchart LR
 | Part | What it does |
 |---|---|
 | `stillwave-core` | Audio I/O (cpal: WASAPI, CoreAudio, ALSA/PulseAudio), ring buffers, the engine, DeepFilterNet 3 via the `deep_filter` crate (tract runtime) |
-| `stillwave-phone` | Small HTTPS + WebSocket server and the phone web page that stream a phone's microphone to the engine |
+| `stillwave-phone` | Small HTTPS + WebSocket server and the phone web page that stream a phone's microphone to the engine, and the computer's sound back to the phone |
 | `stillwave-cli` | `devices`, `denoise` and `run` commands for testing and scripting |
 | `stillwave-app` | Tauri 2 tray app with a small vanilla-JS UI, autostart, single-instance and the phone pairing panel |
 | `eval/` | Python harness scoring DNSMOS, PESQ and STOI |
@@ -185,6 +192,7 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 
 | Version | Changes |
 |---|---|
+| **Next** | The phone can also play the computer's sound (plain playback, no cleaning), so it works as a wireless headset. |
 | **0.5.0** | Automatic updates: an in-app banner and **Check for updates**, signed update files published with each release. |
 | **0.4.0** | Use a phone as a microphone (QR pairing, no phone app, Android and iPhone). `stillwave run --phone`. Intel Mac build. Windows firewall rule for the phone feature. |
 | **0.3.0** | Windows, macOS and Linux. A virtual microphone per OS (VB-Cable, BlackHole, or one Stillwave creates itself on Linux). CI builds and tests all three. |

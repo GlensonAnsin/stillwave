@@ -29,6 +29,8 @@ struct State {
 struct Shared {
     state: Mutex<State>,
     wake: Condvar,
+    /// The phone is also playing the computer's sound.
+    speaker: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Clone, Default)]
@@ -62,6 +64,14 @@ impl PhoneHub {
     /// Entries to add to the microphone list.
     pub fn mics(&self) -> Vec<String> {
         self.connected_name().map(|n| vec![format!("{MIC_PREFIX}{n}")]).unwrap_or_default()
+    }
+
+    pub fn set_speaker_active(&self, on: bool) {
+        self.shared.speaker.store(on, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn speaker_active(&self) -> bool {
+        self.shared.speaker.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Samples dropped because the engine did not keep up.

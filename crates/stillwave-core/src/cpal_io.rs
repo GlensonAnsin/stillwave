@@ -126,6 +126,8 @@ fn find_sink() -> Result<Device, DeviceError> {
 struct CpalCapture {
     device: Device,
     th: Option<StreamThread>,
+    /// Capture what an output device is playing (WASAPI loopback) instead of a microphone.
+    loopback: bool,
 }
 
 fn build_input<T>(
@@ -162,8 +164,10 @@ where
 impl CaptureSource for CpalCapture {
     fn start(&mut self, push: PushFn, on_error: ErrorFn) -> Result<(), DeviceError> {
         let device = self.device.clone();
+        let loopback = self.loopback;
         self.th = Some(StreamThread::spawn(move || {
-            let sc = device.default_input_config().map_err(|e| DeviceError::Backend(e.to_string()))?;
+            let sc = if loopback { device.default_output_config() } else { device.default_input_config() }
+                .map_err(|e| DeviceError::Backend(e.to_string()))?;
             let cfg: StreamConfig = sc.config();
             match sc.sample_format() {
                 SampleFormat::F32 => build_input::<f32>(&device, &cfg, push, on_error),
@@ -230,9 +234,43 @@ impl Sink for CpalSink {
     }
 }
 
+/// Capture of what the computer is playing, as 48 kHz mono, for sending to a phone speaker.
+/// Windows: loopback on the default output. Linux: the default sink's monitor through `parec`.
+/// macOS has no built-in loopback, so it needs a "BlackHole 16ch" device that the sound is routed to.
+#[cfg(target_os = "windows")]
+pub fn open_loopback() -> Result<Box<dyn CaptureSource>, DeviceError> {
+    let dev = cpal::default_host()
+        .default_output_device()
+        .ok_or_else(|| DeviceError::NotFound("default speakers".into()))?;
+    if dev.name().map(|n| is_virtual_cable(&n)).unwrap_or(false) {
+        return Err(DeviceError::NotFound("real default speakers (the default output is the virtual microphone)".into()));
+    }
+    Ok(Box::new(CpalCapture { device: dev, th: None, loopback: true }))
+}
+
+#[cfg(target_os = "macos")]
+pub fn open_loopback() -> Result<Box<dyn CaptureSource>, DeviceError> {
+    let host = cpal::default_host();
+    let found = host
+        .input_devices()
+        .map_err(|e| DeviceError::Backend(e.to_string()))?
+        .find(|d| d.name().map(|n| n.to_lowercase().contains("blackhole 16ch")).unwrap_or(false));
+    match found {
+        Some(device) => Ok(Box::new(CpalCapture { device, th: None, loopback: false })),
+        None => Err(DeviceError::NotFound(
+            "BlackHole 16ch (run `brew install blackhole-16ch`, then make a Multi-Output device in Audio MIDI Setup that includes your speakers and BlackHole 16ch, and use it as the sound output)".into(),
+        )),
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn open_loopback() -> Result<Box<dyn CaptureSource>, DeviceError> {
+    crate::loopback_linux::ParecCapture::new().map(|c| Box::new(c) as Box<dyn CaptureSource>)
+}
+
 impl DeviceFactory for CpalFactory {
     fn open_capture(&self, sel: &MicSelection) -> Result<Box<dyn CaptureSource>, DeviceError> {
-        Ok(Box::new(CpalCapture { device: find_input(sel)?, th: None }))
+        Ok(Box::new(CpalCapture { device: find_input(sel)?, th: None, loopback: false }))
     }
     fn open_sink(&self) -> Result<Box<dyn Sink>, DeviceError> {
         Ok(Box::new(CpalSink { device: find_sink()?, th: None }))

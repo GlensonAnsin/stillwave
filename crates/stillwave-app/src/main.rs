@@ -29,6 +29,8 @@ struct PhoneInfo {
     url: Option<String>,
     qr_svg: Option<String>,
     connected: Option<String>,
+    /// The phone is also playing the computer's sound.
+    speaker: bool,
 }
 
 fn phone_info(p: &PhoneState) -> PhoneInfo {
@@ -39,7 +41,7 @@ fn phone_info(p: &PhoneState) -> PhoneInfo {
             c.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).quiet_zone(true).build()
         })
     });
-    PhoneInfo { listening: g.is_some(), url, qr_svg, connected: p.hub.connected_name() }
+    PhoneInfo { listening: g.is_some(), url, qr_svg, connected: p.hub.connected_name(), speaker: p.hub.speaker_active() }
 }
 
 #[derive(serde::Serialize, Clone)]
