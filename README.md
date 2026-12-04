@@ -50,7 +50,7 @@ way an app can appear as a mic.
 ### macOS
 
 1. Run `brew install blackhole-2ch`, then log out and in.
-2. Open the `.dmg` and drag Stillwave to Applications. It is unsigned: right-click it and choose **Open** the first time.
+2. Open the `.dmg` (`aarch64` for Apple Silicon, `x64` for Intel Macs) and drag Stillwave to Applications. It is unsigned: right-click it and choose **Open** the first time.
 3. Allow microphone access, pick your real mic in Stillwave and `BlackHole 2ch` in your call app.
 
 ### Linux
