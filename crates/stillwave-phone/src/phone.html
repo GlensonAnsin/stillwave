@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Stillwave phone mic</title>
+<style>
+  :root { --bg:#f6f8f8; --fg:#10201f; --muted:#5b6f6d; --card:#fff; --line:#d5e0df; --accent:#0f8f88; --accent-fg:#fff; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0c1413; --fg:#e6f1f0; --muted:#93aaa8; --card:#142120; --line:#243735; --accent:#2bb5ac; --accent-fg:#06201e; --bad:#ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:16px; }
+  main { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px; }
+  h1 { font-size:1.3rem; margin:0 0 4px; }
+  p { color:var(--muted); margin:0 0 16px; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
+  input { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--fg); font:inherit; margin-bottom:16px; }
+  button { width:100%; padding:14px; border:0; border-radius:12px; background:var(--accent); color:var(--accent-fg); font:inherit; font-weight:600; }
+  button.stop { background:transparent; color:var(--fg); border:1px solid var(--line); }
+  .meter { height:10px; border-radius:6px; background:var(--line); overflow:hidden; margin:16px 0 8px; }
+  .meter i { display:block; height:100%; width:0; background:var(--accent); transition:width .08s; }
+  .status { min-height:1.4em; font-size:.9rem; color:var(--muted); }
+  .status.bad { color:var(--bad); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Phone microphone</h1>
+  <p>Sends this phone's microphone to Stillwave on your computer. Keep this page open and the screen on.</p>
+
+  <div id="setup">
+    <label for="name">Name shown on the computer</label>
+    <input id="name" maxlength="40" autocomplete="off">
+    <button id="start">Start microphone</button>
+  </div>
+
+  <div id="live" class="hidden">
+    <div class="meter"><i id="level"></i></div>
+    <button id="stop" class="stop">Stop</button>
+  </div>
+  <div id="status" class="status" role="status"></div>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const token = new URLSearchParams(location.search).get("t") || "";
+  const nameBox = $("name");
+  try { nameBox.value = localStorage.getItem("sw-name") || ""; } catch (_) {}
+  if (!nameBox.value) {
+    const ua = navigator.userAgent;
+    nameBox.value = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android phone" : "Phone";
+  }
+
+  let ws = null, ctx = null, stream = null, node = null, wake = null, running = false;
+
+  function say(msg, bad) { const s = $("status"); s.textContent = msg; s.className = "status" + (bad ? " bad" : ""); }
+  function show(live) { $("setup").classList.toggle("hidden", live); $("live").classList.toggle("hidden", !live); }
+
+  const workletSource = `
+    class Tap extends AudioWorkletProcessor {
+      process(inputs) { const ch = inputs[0] && inputs[0][0]; if (ch) this.port.postMessage(ch.slice(0)); return true; }
+    }
+    registerProcessor("tap", Tap);`;
+
+  async function start() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      say("This page needs HTTPS to use the microphone. Open the link from the QR code and accept the certificate warning.", true);
+      return;
+    }
+    try { localStorage.setItem("sw-name", nameBox.value); } catch (_) {}
+    say("Asking for the microphone...");
+    try {
+      // Stillwave does the noise removal, so the phone's own processing is switched off.
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+    } catch (e) {
+      say("Microphone access was refused. Allow it in the browser and try again.", true);
+      return;
+    }
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: "interactive" });
+    await ctx.resume();
+    const url = URL.createObjectURL(new Blob([workletSource], { type: "application/javascript" }));
+    await ctx.audioWorklet.addModule(url);
+    node = new AudioWorkletNode(ctx, "tap", { numberOfInputs: 1, numberOfOutputs: 0 });
+    ctx.createMediaStreamSource(stream).connect(node);
+
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws?t=${encodeURIComponent(token)}`);
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ name: nameBox.value.trim() || "Phone", rate: ctx.sampleRate }));
+      running = true; show(true); say("Connected. Pick \"Phone: " + (nameBox.value.trim() || "Phone") + "\" in Stillwave.");
+      keepAwake();
+    };
+    ws.onclose = () => { if (running) { say("Disconnected from the computer.", true); stop(false); } };
+    ws.onerror = () => { if (!running) say("Could not reach the computer. Check you are on the same Wi-Fi.", true); };
+
+    let batch = new Int16Array(960), fill = 0, peak = 0;
+    node.port.onmessage = (ev) => {
+      const x = ev.data;
+      for (let i = 0; i < x.length; i++) {
+        const v = Math.max(-1, Math.min(1, x[i]));
+        peak = Math.max(peak, Math.abs(v));
+        batch[fill++] = v < 0 ? v * 32768 : v * 32767;
+        if (fill === batch.length) {
+          if (ws && ws.readyState === 1 && ws.bufferedAmount < 64 * 1024) ws.send(batch.buffer.slice(0));
+          fill = 0;
+        }
+      }
+      $("level").style.width = Math.round(Math.min(1, peak * 1.5) * 100) + "%";
+      peak *= 0.85;
+    };
+  }
+
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator) wake = await navigator.wakeLock.request("screen"); } catch (_) {}
+  }
+
+  function stop(userInitiated) {
+    running = false;
+    try { if (ws && ws.readyState === 1 && userInitiated) ws.send("bye"); if (ws) ws.close(); } catch (_) {}
+    try { if (node) node.disconnect(); } catch (_) {}
+    try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+    try { if (ctx) ctx.close(); } catch (_) {}
+    try { if (wake) wake.release(); } catch (_) {}
+    ws = ctx = stream = node = wake = null;
+    show(false);
+    if (userInitiated) say("Stopped.");
+  }
+
+  document.addEventListener("visibilitychange", () => { if (running && document.visibilityState === "visible") keepAwake(); });
+  $("start").addEventListener("click", () => start().catch((e) => say("Something went wrong: " + e.message, true)));
+  $("stop").addEventListener("click", () => stop(true));
+})();
+</script>
+</body>
+</html>
