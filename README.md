@@ -12,7 +12,7 @@ Keyboard clatter, fans and traffic stay out of your calls. Your voice stays in.
 [![Latency](https://img.shields.io/badge/latency-~30%20ms-0f8f88?style=for-the-badge)](#how-it-works)
 [![Built with](https://img.shields.io/badge/Rust-Tauri%202-0f8f88?style=for-the-badge&logo=rust&logoColor=white)](#build-from-source)
 
-[Install](#install) · [How it works](#how-it-works) · [Quality](#quality) · [Build](#build-from-source) · [Limits](#known-limits)
+[Install](#install) · [Phone mic](#use-your-phone-as-a-microphone) · [How it works](#how-it-works) · [Quality](#quality) · [Build](#build-from-source) · [What's new](#whats-new) · [Limits](#known-limits)
 
 </div>
 
@@ -26,8 +26,10 @@ microphone that you select in Zoom, Meet, Discord, Teams, OBS and anything else 
 
 - **Runs locally.** Audio never leaves your PC.
 - **Low latency.** About 30 ms from mic to call app.
+- **Windows, macOS and Linux.** Apple Silicon and Intel Macs both have a build.
+- **Phone as a microphone.** Scan a QR code and your phone's mic is cleaned too, with no app on the phone.
 - **Lives in the tray.** One click to toggle, switch mic or quit.
-- **Installs everything it needs.** The installer sets up the virtual microphone for you.
+- **Installs everything it needs.** The Windows installer sets up the virtual microphone for you.
 
 ## Install
 
@@ -39,6 +41,13 @@ way an app can appear as a mic.
 | Windows 10 / 11 | VB-Cable, installed for you by the installer | `CABLE Output` |
 | macOS | BlackHole 2ch (`brew install blackhole-2ch`) | `BlackHole 2ch` |
 | Linux | Created by Stillwave itself via PipeWire/PulseAudio, no driver | `Stillwave Mic` |
+
+| OS | File on the [Releases](../../releases) page |
+|---|---|
+| Windows 10 / 11 | `Stillwave_<version>_x64-setup.exe` |
+| macOS, Apple Silicon (M1 and later) | `Stillwave_<version>_aarch64.dmg` |
+| macOS, Intel | `Stillwave_<version>_x64.dmg` |
+| Linux | `Stillwave_<version>_amd64.deb` or `Stillwave_<version>_amd64.AppImage` |
 
 ### Windows
 
@@ -72,7 +81,14 @@ No app needed on the phone, and it works with Android and iPhone. The phone and 
    microphone like any other mic. **Stop** puts your own microphone back.
 
 The link carries a one-time random token, only works while the feature is switched on, and the phone's audio never leaves
-your network. Keep the phone's screen on while it streams.
+your network. Keep the phone's screen on while it streams. The Windows installer adds a firewall rule that allows the
+connection on private networks only.
+
+```mermaid
+flowchart LR
+    P["Phone browser<br/>(microphone)"] -- "Wi-Fi, HTTPS + WebSocket" --> S["Stillwave on the computer"]
+    S --> C["DeepFilterNet 3"] --> V[Virtual microphone] --> A[Zoom / Meet / Discord]
+```
 
 ## How it works
 
@@ -88,11 +104,12 @@ flowchart LR
 | Part | What it does |
 |---|---|
 | `stillwave-core` | Audio I/O (cpal: WASAPI, CoreAudio, ALSA/PulseAudio), ring buffers, the engine, DeepFilterNet 3 via the `deep_filter` crate (tract runtime) |
+| `stillwave-phone` | Small HTTPS + WebSocket server and the phone web page that stream a phone's microphone to the engine |
 | `stillwave-cli` | `devices`, `denoise` and `run` commands for testing and scripting |
-| `stillwave-app` | Tauri 2 tray app with a small vanilla-JS UI, autostart and single-instance |
+| `stillwave-app` | Tauri 2 tray app with a small vanilla-JS UI, autostart, single-instance and the phone pairing panel |
 | `eval/` | Python harness scoring DNSMOS, PESQ and STOI |
 
-Settings live in `%APPDATA%\dev.stillwave.app\settings.json`. Stillwave never captures the virtual mic itself,
+Settings are saved in the app config folder (on Windows `%APPDATA%\dev.stillwave.app\settings.json`). Stillwave never captures the virtual mic itself,
 so it cannot feed back into itself.
 
 ### Models
@@ -131,7 +148,7 @@ Requirements: Rust (pinned in `rust-toolchain.toml`), Node.js, Python 3 for the 
 ```powershell
 cargo build --release                          # core, CLI and app
 cargo install tauri-cli --version "^2" --locked
-cd crates/stillwave-app; cargo tauri build     # installer in target/release/bundle/nsis
+cd crates/stillwave-app; cargo tauri build     # installer in target/release/bundle/<nsis|deb|appimage|dmg>
 scripts/ci.ps1                                 # tests, build, UI tests, eval regression if data exists
 ```
 
@@ -139,7 +156,11 @@ scripts/ci.ps1                                 # tests, build, UI tests, eval re
 stillwave devices                       # list audio devices
 stillwave denoise in.wav out.wav        # offline denoise
 stillwave run                           # live: mic -> virtual microphone
+stillwave run --phone                   # live, using a phone as the mic (prints a link and QR code)
 ```
+
+GitHub Actions (`.github/workflows/build.yml`) builds and tests on Windows, Linux and macOS for every push. Pushing a
+`v*` tag builds the installers (including the Intel Mac one, cross-compiled) and attaches them to the release.
 
 <details>
 <summary>Evaluation data</summary>
@@ -149,12 +170,23 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 
 </details>
 
+## What's new
+
+| Version | Changes |
+|---|---|
+| **0.4.0** | Use a phone as a microphone (QR pairing, no phone app, Android and iPhone). `stillwave run --phone`. Intel Mac build. Windows firewall rule for the phone feature. |
+| **0.3.0** | Windows, macOS and Linux. A virtual microphone per OS (VB-Cable, BlackHole, or one Stillwave creates itself on Linux). CI builds and tests all three. |
+| **0.2.0** | The Windows installer downloads and installs VB-Cable for you. README with logo. |
+| **0.1.0** | First build: DeepFilterNet 3 (low-latency by default) with tuned parameters, tray app, CLI, evaluation harness. |
+
 ## Known limits
 
 - Installers are unsigned (SmartScreen, Gatekeeper). Signing costs money.
 - Windows and macOS rely on a third-party virtual mic (VB-Cable, BlackHole). Our own driver would need a Microsoft-signed
   or Apple-notarised driver, which is not free. Linux needs none.
 - On Linux the mic list shows ALSA device names, and the virtual mic is created with `pactl`.
+- The phone feature needs the phone and the computer on the same network (some guest Wi-Fi networks block this), and the
+  browser shows a one-time certificate warning because the link is local.
 - The intensity slider only changes the wet/dry mix.
 - Pauses between words are not hard-muted, so faint residual noise can be audible in gaps.
 
