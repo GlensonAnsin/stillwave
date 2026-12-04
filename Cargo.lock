@@ -3749,6 +3749,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4548,7 +4554,10 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 name = "stillwave-app"
 version = "0.3.0"
 dependencies = [
+ "qrcode",
+ "serde",
  "stillwave-core",
+ "stillwave-phone",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -4563,7 +4572,9 @@ dependencies = [
  "assert_cmd",
  "clap",
  "ctrlc",
+ "qrcode",
  "stillwave-core",
+ "stillwave-phone",
 ]
 
 [[package]]

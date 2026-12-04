@@ -52,6 +52,36 @@ $("mic").onchange = (e) => invoke("set_mic", { name: e.target.value === "" ? nul
 $("retry").onclick = () => invoke("retry_start").then(render);
 $("autostart").onchange = (e) => invoke("set_start_with_windows", { on: e.target.checked }).then(render);
 $("buffer").onchange = (e) => invoke("set_buffer_frames", { frames: Number(e.target.value) }).then(render);
+let phoneTimer = null;
+function renderPhone(p) {
+  $("phoneOff").hidden = p.listening;
+  $("phoneOn").hidden = !p.listening;
+  $("qr").innerHTML = p.qr_svg || "";
+  $("phoneUrl").textContent = p.url || "";
+  $("phoneState").textContent = p.connected
+    ? "Connected: " + p.connected + ". Stillwave is now using it as the microphone."
+    : "Waiting for the phone...";
+}
+async function phoneAct(cmd) {
+  $("phoneError").hidden = true;
+  try {
+    renderPhone(await invoke(cmd));
+  } catch (e) {
+    $("phoneError").textContent = "Could not start: " + e;
+    $("phoneError").hidden = false;
+  }
+}
+$("phoneBtn").onclick = () => {
+  $("phoneDrawer").hidden = false;
+  invoke("phone_status").then(renderPhone);
+  phoneTimer = setInterval(() => invoke("phone_status").then(renderPhone), 1000);
+};
+$("phoneClose").onclick = () => {
+  $("phoneDrawer").hidden = true;
+  clearInterval(phoneTimer);
+};
+$("phoneStart").onclick = () => phoneAct("phone_start");
+$("phoneStop").onclick = () => phoneAct("phone_stop");
 $("gear").onclick = () => ($("drawer").hidden = false);
 $("close").onclick = () => ($("drawer").hidden = true);
 

@@ -8,6 +8,9 @@ stillwave-core = { path = "../stillwave-core", default-features = false }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
+stillwave-phone = { path = "../stillwave-phone" }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+serde = { version = "1", features = ["derive"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

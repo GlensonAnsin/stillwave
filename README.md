@@ -61,6 +61,19 @@ way an app can appear as a mic.
 
 Closing the window keeps Stillwave running in the tray. On GNOME the tray icon needs the AppIndicator extension.
 
+## Use your phone as a microphone
+
+No app needed on the phone, and it works with Android and iPhone. The phone and the computer must be on the same Wi-Fi.
+
+1. In Stillwave click **Use a phone as microphone → Connect a phone** (or run `stillwave run --phone`).
+2. Scan the QR code with the phone's camera and open the link. The browser warns about the certificate because the
+   link is local to your network: continue anyway.
+3. Tap **Start microphone** and allow access. Stillwave switches to the phone, cleans it, and sends it to the virtual
+   microphone like any other mic. **Stop** puts your own microphone back.
+
+The link carries a one-time random token, only works while the feature is switched on, and the phone's audio never leaves
+your network. Keep the phone's screen on while it streams.
+
 ## How it works
 
 ```mermaid

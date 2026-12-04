@@ -4,6 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use stillwave_core::cpal_io::{list_inputs, list_outputs, CpalFactory};
 use stillwave_core::denoiser::{deepfilter::DeepFilter, Denoiser};
+use stillwave_core::phone::{PhoneHub, WithPhone};
+use stillwave_phone::{PhoneServer, ServerConfig};
 use stillwave_core::service::{Service, ServiceDeps, Status};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -11,6 +13,64 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 struct AppState(Mutex<Service>);
+
+/// The phone-as-microphone feature: the hub the engine reads from, and the server while it is switched on.
+struct PhoneState {
+    hub: PhoneHub,
+    server: Mutex<Option<PhoneServer>>,
+    /// The microphone to go back to when the phone is stopped (None = nothing remembered).
+    previous_mic: Mutex<Option<Option<String>>>,
+}
+
+#[derive(serde::Serialize)]
+struct PhoneInfo {
+    listening: bool,
+    url: Option<String>,
+    qr_svg: Option<String>,
+    connected: Option<String>,
+}
+
+fn phone_info(p: &PhoneState) -> PhoneInfo {
+    let g = p.server.lock().unwrap_or_else(|e| e.into_inner());
+    let url = g.as_ref().map(|s| s.url.clone());
+    let qr_svg = url.as_deref().and_then(|u| {
+        qrcode::QrCode::new(u.as_bytes()).ok().map(|c| {
+            c.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).quiet_zone(true).build()
+        })
+    });
+    PhoneInfo { listening: g.is_some(), url, qr_svg, connected: p.hub.connected_name() }
+}
+
+#[tauri::command]
+fn phone_status(p: State<PhoneState>) -> PhoneInfo {
+    phone_info(&p)
+}
+
+#[tauri::command]
+fn phone_start(p: State<PhoneState>) -> Result<PhoneInfo, String> {
+    {
+        let mut g = p.server.lock().unwrap_or_else(|e| e.into_inner());
+        if g.is_none() {
+            *g = Some(stillwave_phone::start(p.hub.clone(), ServerConfig::default()).map_err(|e| e.to_string())?);
+        }
+    }
+    Ok(phone_info(&p))
+}
+
+#[tauri::command]
+fn phone_stop(app: AppHandle, p: State<PhoneState>, s: State<AppState>) -> PhoneInfo {
+    if let Some(server) = p.server.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        server.stop();
+    }
+    let back = p.previous_mic.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let mut g = svc(&s);
+    if g.settings().mic.as_deref().is_some_and(stillwave_core::phone::is_phone_selection) {
+        g.set_mic(back.unwrap_or(None));
+    }
+    drop(g);
+    refresh_tray(&app);
+    phone_info(&p)
+}
 
 fn svc<'a>(s: &'a State<'_, AppState>) -> std::sync::MutexGuard<'a, Service> {
     s.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -135,6 +195,29 @@ fn on_menu(app: &AppHandle, id: &str) {
     refresh_tray(app);
 }
 
+/// When a phone connects while the phone feature is on, switch the engine to it (remembering the old mic).
+fn follow_phone(app: &AppHandle, last: &mut Option<String>) {
+    let p = app.state::<PhoneState>();
+    let now = p.hub.connected_name();
+    if now == *last {
+        return;
+    }
+    *last = now.clone();
+    let Some(name) = now else { return };
+    if p.server.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+        return;
+    }
+    let s = app.state::<AppState>();
+    let mut g = svc(&s);
+    let current = g.settings().mic.clone();
+    if !current.as_deref().is_some_and(stillwave_core::phone::is_phone_selection) {
+        *p.previous_mic.lock().unwrap_or_else(|e| e.into_inner()) = Some(current);
+    }
+    g.set_mic(Some(format!("{}{}", stillwave_core::phone::MIC_PREFIX, name)));
+    drop(g);
+    refresh_tray(app);
+}
+
 #[derive(Default)]
 struct DeviceSnapshot {
     mics: Vec<String>,
@@ -150,7 +233,7 @@ fn scan_devices() -> DeviceSnapshot {
     }
 }
 
-fn make_service_deps() -> ServiceDeps {
+fn make_service_deps(hub: PhoneHub) -> ServiceDeps {
     let cache = Arc::new(Mutex::new(scan_devices()));
     {
         let cache = cache.clone();
@@ -161,10 +244,15 @@ fn make_service_deps() -> ServiceDeps {
         });
     }
     let (mics, cable) = (cache.clone(), cache);
+    let (hub_for_factory, hub_for_list) = (hub.clone(), hub);
     ServiceDeps {
-        factory: Box::new(|| Box::new(CpalFactory::new())),
+        factory: Box::new(move || Box::new(WithPhone { inner: CpalFactory::new(), hub: hub_for_factory.clone() })),
         denoiser: Box::new(|| DeepFilter::new().map(|d| Box::new(d) as Box<dyn Denoiser>)),
-        list_mics: Box::new(move || mics.lock().unwrap_or_else(|e| e.into_inner()).mics.clone()),
+        list_mics: Box::new(move || {
+            let mut m = mics.lock().unwrap_or_else(|e| e.into_inner()).mics.clone();
+            m.extend(hub_for_list.mics());
+            m
+        }),
         cable_present: Box::new(move || cable.lock().unwrap_or_else(|e| e.into_inner()).cable),
     }
 }
@@ -187,15 +275,20 @@ fn main() {
             set_mic,
             retry_start,
             set_start_with_windows,
-            set_buffer_frames
+            set_buffer_frames,
+            phone_status,
+            phone_start,
+            phone_stop
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
-            let mut service = Service::new(make_service_deps(), Some(path));
+            let hub = PhoneHub::new();
+            let mut service = Service::new(make_service_deps(hub.clone()), Some(path));
             service.start(); // a failure is shown in the UI, not fatal
             let al = app.autolaunch();
             let _ = if service.settings().start_with_windows { al.enable() } else { al.disable() };
             app.manage(AppState(Mutex::new(service)));
+            app.manage(PhoneState { hub, server: Mutex::new(None), previous_mic: Mutex::new(None) });
 
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("window icon"))
@@ -217,11 +310,15 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut tick = 0u32;
+                let mut last_phone: Option<String> = None;
                 loop {
                     std::thread::sleep(Duration::from_millis(100));
                     let st = svc(&handle.state::<AppState>()).status();
                     let _ = handle.emit("status", st);
                     tick += 1;
+                    if tick % 5 == 0 {
+                        follow_phone(&handle, &mut last_phone);
+                    }
                     if tick % 30 == 0 {
                         refresh_tray(&handle);
                     }

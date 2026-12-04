@@ -70,6 +70,9 @@ enum Cmd {
     Run {
         #[arg(long)]
         mic: Option<String>,
+        /// Use a phone on the same Wi-Fi as the microphone: prints a link and QR code to open on the phone.
+        #[arg(long, conflicts_with = "mic")]
+        phone: bool,
         #[arg(long, default_value_t = 1.0)]
         intensity: f32,
         #[arg(long, default_value_t = 0.0)]
@@ -120,7 +123,7 @@ fn main() -> Result<()> {
                 println!("\nVirtual microphone NOT found. {}", stillwave_core::virtual_mic::install_hint());
             }
         }
-        Cmd::Run { mic, intensity, post_filter, model, tuning } => {
+        Cmd::Run { mic, phone, intensity, post_filter, model, tuning } => {
             use std::sync::atomic::{AtomicBool, Ordering};
             use std::sync::Arc;
             use stillwave_core::cpal_io::CpalFactory;
@@ -132,6 +135,24 @@ fn main() -> Result<()> {
                 let q = quit.clone();
                 ctrlc::set_handler(move || q.store(true, Ordering::SeqCst))?;
             }
+            let hub = stillwave_core::phone::PhoneHub::new();
+            let _phone_server = if phone {
+                let srv = stillwave_phone::start(hub.clone(), stillwave_phone::ServerConfig::default())
+                    .context("starting the phone server")?;
+                eprintln!("
+On your phone (same Wi-Fi), open:
+  {}
+", srv.url);
+                if let Ok(code) = qrcode::QrCode::new(srv.url.as_bytes()) {
+                    eprintln!("{}
+", code.render::<qrcode::render::unicode::Dense1x2>().quiet_zone(true).build());
+                }
+                eprintln!("Accept the certificate warning, then tap Start microphone.");
+                Some(srv)
+            } else {
+                None
+            };
+            let mic = if phone { Some(stillwave_core::phone::MIC_PREFIX.to_string()) } else { mic };
             let cfg = EngineConfig {
                 mic: mic.map(MicSelection::Named).unwrap_or(MicSelection::Default),
                 intensity,
@@ -139,7 +160,7 @@ fn main() -> Result<()> {
                 ..Default::default()
             };
             let (engine, events) =
-                Engine::start(Box::new(CpalFactory::new()), make_denoiser(&model, post_filter, &tuning)?, cfg)
+                Engine::start(Box::new(stillwave_core::phone::WithPhone { inner: CpalFactory::new(), hub }), make_denoiser(&model, post_filter, &tuning)?, cfg)
                     .context("starting engine (is the virtual microphone installed? run `stillwave devices`)")?;
             while !quit.load(Ordering::SeqCst) {
                 std::thread::sleep(std::time::Duration::from_secs(1));

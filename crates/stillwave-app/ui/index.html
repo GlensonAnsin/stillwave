@@ -39,6 +39,7 @@
   </section>
 
   <button id="retry" hidden>Check again</button>
+  <button id="phoneBtn" class="link">Use a phone as microphone</button>
   <button id="gear" class="link">Settings</button>
 
   <aside id="drawer" hidden>
@@ -58,6 +59,27 @@
       <p class="hint">Takes effect after restarting Stillwave.</p>
     </details>
     <button id="close" class="link">Close</button>
+  </aside>
+
+  <aside id="phoneDrawer" hidden>
+    <h2>Phone as microphone</h2>
+    <p class="hint">Your phone and this computer must be on the same Wi-Fi. No app is needed on the phone.</p>
+    <div id="phoneOff">
+      <button id="phoneStart">Connect a phone</button>
+    </div>
+    <div id="phoneOn" hidden>
+      <div id="qr"></div>
+      <ol class="phone-steps">
+        <li>Scan the code with your phone's camera and open the link.</li>
+        <li>If the browser warns about the certificate, continue anyway. The link is only on your network.</li>
+        <li>Tap <b>Start microphone</b> and allow access.</li>
+      </ol>
+      <p id="phoneState" class="hint"></p>
+      <p id="phoneUrl" class="hint"></p>
+      <button id="phoneStop">Stop and use my own microphone</button>
+    </div>
+    <p id="phoneError" class="hint" hidden></p>
+    <button id="phoneClose" class="link">Close</button>
   </aside>
 
   <script src="format.js"></script>

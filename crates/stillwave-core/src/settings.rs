@@ -27,6 +27,10 @@ impl Settings {
         if self.mic.as_deref().is_some_and(crate::cpal_io::is_virtual_cable) {
             self.mic = None;
         }
+        // A phone only exists while it is connected, so never restore it at start.
+        if self.mic.as_deref().is_some_and(crate::phone::is_phone_selection) {
+            self.mic = None;
+        }
         self
     }
 
@@ -102,6 +106,12 @@ mod tests {
         assert_eq!((s.intensity, s.out_target_frames), (1.0, 6));
         let s = Settings { intensity: f32::NAN, out_target_frames: 0, ..Default::default() }.sanitized();
         assert_eq!((s.intensity, s.out_target_frames), (1.0, 1));
+    }
+
+    #[test]
+    fn saved_phone_mic_is_reset() {
+        let s = Settings { mic: Some("Phone: Pixel 7".into()), ..Default::default() }.sanitized();
+        assert_eq!(s.mic, None);
     }
 
     #[test]
