@@ -64,11 +64,52 @@ extern "system" {
     fn timeEndPeriod(period_ms: u32) -> u32;
 }
 
+#[cfg(windows)]
+#[repr(C)]
+struct PowerThrottling {
+    version: u32,
+    control_mask: u32,
+    state_mask: u32,
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentProcess() -> isize;
+    fn GetCurrentThread() -> isize;
+    fn SetThreadPriority(thread: isize, priority: i32) -> i32;
+    fn SetProcessInformation(process: isize, class: i32, info: *const PowerThrottling, size: u32) -> i32;
+}
+
+/// Windows 11 puts hidden or minimised apps into "efficiency mode" (low-power cores, coarse
+/// timers), which is exactly what a tray app that does real-time audio must not be.
+#[cfg(windows)]
+fn opt_out_of_power_throttling() {
+    // ProcessPowerThrottling = 4; control bits: EXECUTION_SPEED (1) | IGNORE_TIMER_RESOLUTION (4);
+    // a state mask of 0 means "do not throttle".
+    let info = PowerThrottling { version: 1, control_mask: 1 | 4, state_mask: 0 };
+    unsafe {
+        SetProcessInformation(GetCurrentProcess(), 4, &info, std::mem::size_of::<PowerThrottling>() as u32);
+    }
+}
+
+/// Keeps the model thread from being pre-empted by ordinary work, which would show up as a
+/// slow frame and trip the fallback.
+fn raise_audio_thread_priority() {
+    #[cfg(windows)]
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), 2); // THREAD_PRIORITY_HIGHEST
+    }
+}
+
 impl TimerGuard {
     fn new() -> Self {
         #[cfg(windows)]
-        unsafe {
-            timeBeginPeriod(1);
+        {
+            opt_out_of_power_throttling();
+            unsafe {
+                timeBeginPeriod(1);
+            }
         }
         TimerGuard
     }
@@ -125,7 +166,10 @@ impl Engine {
             let (ctl, stats, ev_tx) = (ctl.clone(), stats.clone(), ev_tx.clone());
             std::thread::Builder::new()
                 .name("stillwave-process".into())
-                .spawn(move || process_loop(denoiser, ctl, stats, ev_tx, in_rx, out_rx))
+                .spawn(move || {
+                    raise_audio_thread_priority();
+                    process_loop(denoiser, ctl, stats, ev_tx, in_rx, out_rx)
+                })
                 .expect("spawn process thread")
         };
         let sup = {
