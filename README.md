@@ -7,7 +7,7 @@
 **Real-time microphone noise cancellation for Windows, macOS and Linux.**
 Keyboard clatter, fans and traffic stay out of your calls. Your voice stays in.
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-0f8f88?style=for-the-badge)](../../releases)
+[![Release](https://img.shields.io/badge/release-v1.1.1-0f8f88?style=for-the-badge)](../../releases)
 [![Platform](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0f8f88?style=for-the-badge)](#install)
 [![Latency](https://img.shields.io/badge/latency-~30%20ms-0f8f88?style=for-the-badge)](#how-it-works)
 [![Built with](https://img.shields.io/badge/Rust-Tauri%202-0f8f88?style=for-the-badge&logo=rust&logoColor=white)](#build-from-source)
@@ -195,6 +195,7 @@ The data is not in the repo. Fetch it with `python scripts/fetch_eval_data.py`, 
 
 | Version | Changes |
 |---|---|
+| **1.1.1** | Fixes noise removal pausing on some Windows PCs with "the computer cannot keep up". Windows releases are built on the maintainer's PC for now. |
 | **1.1.0** | Redesigned window and phone page with a live before/after trace. Windows now switches your default microphone for you while noise removal is on, and restores it when you turn it off or quit. |
 | **1.0.0** | The phone can also play the computer's sound (plain playback, no cleaning), so it works as a wireless headset. |
 | **0.5.0** | Automatic updates: an in-app banner and **Check for updates**, signed update files published with each release. |
