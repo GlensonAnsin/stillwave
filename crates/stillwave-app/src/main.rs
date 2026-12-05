@@ -4,9 +4,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use stillwave_core::cpal_io::{list_inputs, list_outputs, CpalFactory};
 use stillwave_core::denoiser::{deepfilter::DeepFilter, Denoiser};
+use stillwave_core::device::DeviceFactory;
 use stillwave_core::phone::{PhoneHub, WithPhone};
 use stillwave_phone::{PhoneServer, ServerConfig};
 use stillwave_core::service::{Service, ServiceDeps, Status};
+use stillwave_core::system_mic::{self, PreferredMic};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
@@ -131,6 +133,20 @@ fn get_status(s: State<AppState>) -> Status {
 #[tauri::command]
 fn list_mics(s: State<AppState>) -> Vec<String> {
     svc(&s).list_mics()
+}
+
+/// The device "System default" currently resolves to. Async because enumerating devices is slow.
+#[tauri::command]
+async fn default_mic(s: State<'_, AppState>) -> Result<Option<String>, String> {
+    let preferred = svc(&s).preferred();
+    Ok(CpalFactory::following(preferred).default_capture_name())
+}
+
+#[tauri::command]
+fn set_auto_default(s: State<AppState>, on: bool) -> Status {
+    let mut g = svc(&s);
+    g.set_auto_default(on);
+    g.status()
 }
 
 #[tauri::command]
@@ -292,8 +308,15 @@ fn make_service_deps(hub: PhoneHub) -> ServiceDeps {
     }
     let (mics, cable) = (cache.clone(), cache);
     let (hub_for_factory, hub_for_list) = (hub.clone(), hub);
+    let preferred = PreferredMic::default();
+    let preferred_for_factory = preferred.clone();
     ServiceDeps {
-        factory: Box::new(move || Box::new(WithPhone { inner: CpalFactory::new(), hub: hub_for_factory.clone() })),
+        factory: Box::new(move || {
+            let inner = CpalFactory::following(preferred_for_factory.clone());
+            Box::new(WithPhone { inner, hub: hub_for_factory.clone() })
+        }),
+        system_mic: system_mic::native(),
+        preferred,
         denoiser: Box::new(|| DeepFilter::new().map(|d| Box::new(d) as Box<dyn Denoiser>)),
         list_mics: Box::new(move || {
             let mut m = mics.lock().unwrap_or_else(|e| e.into_inner()).mics.clone();
@@ -305,6 +328,15 @@ fn make_service_deps(hub: PhoneHub) -> ServiceDeps {
 }
 
 fn main() {
+    // Run by the uninstaller, so the system is not left on a microphone that is about to go silent.
+    if std::env::args().any(|a| a == "--restore-default-mic") {
+        if let Some(data) = std::env::var_os("APPDATA") {
+            let settings = std::path::Path::new(&data).join("dev.stillwave.app").join("settings.json");
+            system_mic::restore(&*system_mic::native(), &settings);
+        }
+        return;
+    }
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
@@ -318,6 +350,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_status,
             list_mics,
+            default_mic,
+            set_auto_default,
             set_enabled,
             set_intensity,
             set_mic,
@@ -382,6 +416,9 @@ fn main() {
                     tick += 1;
                     if tick % 5 == 0 {
                         follow_phone(&handle, &mut last_phone);
+                    }
+                    if tick % 20 == 0 {
+                        svc(&handle.state::<AppState>()).sync_system_mic();
                     }
                     if tick % 30 == 0 {
                         refresh_tray(&handle);

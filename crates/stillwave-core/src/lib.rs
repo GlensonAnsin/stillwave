@@ -15,5 +15,6 @@ pub mod service;
 pub mod settings;
 pub mod testutil;
 pub mod stats;
+pub mod system_mic;
 pub mod virtual_mic;
 pub mod wav;

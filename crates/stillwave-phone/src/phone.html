@@ -6,34 +6,37 @@
 <meta name="color-scheme" content="light dark">
 <title>Stillwave phone mic</title>
 <style>
-  :root { --bg:#f6f8f8; --fg:#10201f; --muted:#5b6f6d; --card:#fff; --line:#d5e0df; --accent:#0f8f88; --accent-fg:#fff; --bad:#b3261e; }
+  :root { color-scheme:light dark; --bg:#eef4f5; --fg:#0f242d; --muted:#4d6872; --surface:#fff; --control:#7d959d; --water:#dcebec; --accent:#0b7b76; --accent-fg:#fff; --bad:#a8271f; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#0c1413; --fg:#e6f1f0; --muted:#93aaa8; --card:#142120; --line:#243735; --accent:#2bb5ac; --accent-fg:#06201e; --bad:#ff8a80; }
+    :root { --bg:#101c25; --fg:#e9f2f4; --muted:#9bb4bd; --surface:#182a35; --control:#66838f; --water:#142b37; --accent:#3ccfc2; --accent-fg:#06211f; --bad:#ff9b91; }
   }
   * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, sans-serif;
-         display:flex; align-items:center; justify-content:center; padding:16px; }
-  main { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px; }
-  h1 { font-size:1.3rem; margin:0 0 4px; }
-  p { color:var(--muted); margin:0 0 16px; }
-  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
-  input { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--fg); font:inherit; margin-bottom:16px; }
-  button { width:100%; padding:14px; border:0; border-radius:12px; background:var(--accent); color:var(--accent-fg); font:inherit; font-weight:600; }
-  button.stop { background:transparent; color:var(--fg); border:1px solid var(--line); }
-  .meter { height:10px; border-radius:6px; background:var(--line); overflow:hidden; margin:16px 0 8px; }
-  .meter i { display:block; height:100%; width:0; background:var(--accent); transition:width .08s; }
-  .status { min-height:1.4em; font-size:.9rem; color:var(--muted); }
+  body { margin:0; min-height:100vh; min-height:100dvh; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, sans-serif;
+         display:flex; justify-content:center; padding:max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
+  main { width:100%; max-width:420px; display:flex; flex-direction:column; }
+  h1 { font-size:1.5rem; font-weight:600; margin:0 0 6px; }
+  p { color:var(--muted); margin:0 0 24px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  label { display:block; font-weight:600; margin-bottom:6px; }
+  input { width:100%; padding:12px 14px; border:1px solid var(--control); border-radius:12px; background:var(--surface); color:var(--fg); font:inherit; margin-bottom:20px; }
+  button { width:100%; padding:16px; border:0; border-radius:14px; background:var(--accent); color:var(--accent-fg); font:inherit; font-weight:600; }
+  button.stop { background:var(--surface); color:var(--fg); border:1px solid var(--control); }
+  .meter { display:grid; place-items:center; height:220px; margin-bottom:16px; border-radius:20px; background:var(--water); }
+  .meter i { grid-area:1/1; width:96px; height:96px; border-radius:50%; background:var(--accent); transition:scale .1s linear; }
+  .meter i + i { width:72px; height:72px; background:var(--water); scale:1; }
+  .status { min-height:1.4em; margin-top:16px; text-align:center; color:var(--muted); }
   .status.bad { color:var(--bad); }
-  .check { display:flex; gap:8px; align-items:center; color:var(--fg); font-size:1rem; margin:0 0 4px; }
-  .check input { width:auto; margin:0; }
-  .note { font-size:.85rem; margin:0 0 16px; }
+  .check { display:flex; gap:12px; align-items:center; margin:0 0 4px; }
+  .check input { flex:none; width:22px; height:22px; margin:0; accent-color:var(--accent); }
+  .note { font-size:.875rem; margin:0 0 24px 34px; }
   .hidden { display:none; }
+  @media (prefers-reduced-motion: reduce) { .meter i { transition:none; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Phone microphone</h1>
-  <p>Sends this phone's microphone to Stillwave on your computer. Keep this page open and the screen on.</p>
+  <h1>Use this phone as your mic</h1>
+  <p>Your voice goes to Stillwave on your computer. Keep this page open and the screen on.</p>
 
   <div id="setup">
     <label for="name">Name shown on the computer</label>
@@ -44,8 +47,8 @@
   </div>
 
   <div id="live" class="hidden">
-    <div class="meter"><i id="level"></i></div>
-    <button id="stop" class="stop">Stop</button>
+    <div class="meter" aria-hidden="true"><i id="level"></i><i></i></div>
+    <button id="stop" class="stop">Stop microphone</button>
   </div>
   <div id="status" class="status" role="status"></div>
 </main>
@@ -132,7 +135,7 @@
     ws.binaryType = "arraybuffer";
     ws.onopen = () => {
       ws.send(JSON.stringify({ name: nameBox.value.trim() || "Phone", rate: ctx.sampleRate, speaker: wantSpeaker }));
-      running = true; show(true); say("Connected. Pick \"Phone: " + (nameBox.value.trim() || "Phone") + "\" in Stillwave.");
+      running = true; show(true); say("Connected. Stillwave is using this phone as its microphone.");
       keepAwake();
     };
     ws.onmessage = (ev) => {
@@ -164,7 +167,7 @@
           fill = 0;
         }
       }
-      $("level").style.width = Math.round(Math.min(1, peak * 1.5) * 100) + "%";
+      $("level").style.scale = 0.8 + Math.min(1, peak * 1.5) * 1.2;
       peak *= 0.85;
     };
   }

@@ -14,6 +14,8 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  nsExec::Exec '"$INSTDIR\stillwave-app.exe" --restore-default-mic'
+  Pop $0
   nsExec::Exec 'netsh advfirewall firewall delete rule name="Stillwave phone microphone"'
   Pop $0
 !macroend

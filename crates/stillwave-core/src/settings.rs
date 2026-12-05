@@ -1,3 +1,4 @@
+use crate::system_mic::Defaults;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -11,11 +12,23 @@ pub struct Settings {
     pub start_with_windows: bool,
     /// Output buffer in 10 ms frames ("advanced"); applied at next start.
     pub out_target_frames: usize,
+    /// Make the virtual microphone the system default while noise removal is on.
+    pub auto_default: bool,
+    /// Real defaults to put back; saved so they survive a crash.
+    pub previous_defaults: Defaults,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { enabled: true, mic: None, intensity: 1.0, start_with_windows: false, out_target_frames: 2 }
+        Self {
+            enabled: true,
+            mic: None,
+            intensity: 1.0,
+            start_with_windows: false,
+            out_target_frames: 2,
+            auto_default: true,
+            previous_defaults: Defaults::default(),
+        }
     }
 }
 
@@ -84,7 +97,7 @@ mod tests {
     #[test]
     fn roundtrip_and_creates_parent_dir() {
         let p = tmp("dir").join("nested").join("s.json");
-        let s = Settings { enabled: false, mic: Some("USB Mic".into()), intensity: 0.4, start_with_windows: true, out_target_frames: 3 };
+        let s = Settings { enabled: false, mic: Some("USB Mic".into()), intensity: 0.4, start_with_windows: true, out_target_frames: 3, auto_default: false, ..Default::default() };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
         std::fs::remove_dir_all(tmp("dir")).ok();
